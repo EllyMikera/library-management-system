@@ -7,8 +7,8 @@ This directory contains the shared database schema for the Kisii University Libr
 All backend team members must use this schema to maintain consistency across modules.
 
 **Database standards:**
-- Target database: MySQL 8.0.16+
-- Compatible local alternative: MariaDB 11.8+
+- Target database: MariaDB 11.8.9
+- Also compatible with MySQL 8.0.16+
 - Database name: `library_management`
 - Storage engine: InnoDB
 - Character encoding: `utf8mb4`
@@ -96,7 +96,44 @@ You should see all ten tables listed above.
 
 **Important:** The schema is intended for initial database setup. Do not import it repeatedly into an existing database because the tables already exist.
 
-## 7. Configure Environment Variables
+## 7. Reservation Lifecycle
+
+Reservations use the `waiting`, `ready`, `fulfilled`, `cancelled`, and `expired`
+statuses. The normal fulfillment lifecycle is `waiting → ready → fulfilled`.
+Reservations may also be cancelled while active or marked expired when their
+hold ends.
+
+When a waiting reservation is promoted to `ready`, set `expires_at` to 48 hours
+after that time, using UTC. The hold begins when the reservation becomes ready,
+not when it was first placed. Once the hold expires without fulfillment, the
+reservation should transition to `expired`; FIFO promotion should then consider
+the oldest `waiting` reservation for the available book first. The existing
+`idx_reservations_book_queue` index supports per-book queue ordering, while
+`idx_reservations_status_expiry` supports finding ready reservations for expiry
+processing. The schema defines these fields and indexes; application behavior
+is implemented separately.
+
+### Upgrade an existing database
+
+Do not re-import `schema.sql` into an existing database. Apply the guarded
+migration instead:
+
+```bash
+mariadb -u library_api -p library_management < database/migrations/20261213_reservations_lifecycle.sql
+```
+
+The migration checks `information_schema` before adding the enum member,
+`expires_at` column, and status/expiry index, so it can safely be run again.
+Afterward, verify the table with:
+
+```sql
+SHOW CREATE TABLE reservations;
+```
+
+The schema file describes new installations; running the migration is a
+separate step that updates an existing database.
+
+## 8. Configure Environment Variables
 
 Create a `.env` file in the JavaScript backend root directory.
 
@@ -122,11 +159,7 @@ Each developer must configure their own local credentials.
 
 Never commit `.env` to GitHub. The committed `.env.example` should contain placeholders only.
 
-### Stateless logout
-
-Authentication uses bearer JWTs without server-side sessions or a token blacklist. There is no logout endpoint; clients log out by deleting their stored token. A token remains usable until `JWT_EXPIRES_IN` unless its account is deactivated or its database role changes, which the API checks on protected requests.
-
-## 8. Backend Integration Conventions
+## 9. Backend Integration Conventions
 
 - Database table and column names use `snake_case`.
 - API JSON properties use `snake_case`.
@@ -139,17 +172,16 @@ Authentication uses bearer JWTs without server-side sessions or a token blacklis
 - Loan status is derived from the due date and return timestamp.
 - Payment confirmation must be verified before a fine is marked as paid.
 
-## 9. Important Notes
+## 10. Important Notes
 
 - This schema is the shared database contract for the backend team.
 - All modules must use the same tables and relationships.
 - Do not independently create alternative versions of existing tables.
 - Any proposed schema changes must be communicated and agreed upon before implementation.
 - Do not store credentials or secrets in source-controlled files.
-- Before deploying this role change to an existing database, run `database/migrations/2026-12-13-standardize-account-roles.sql` to map `member` to `student` and `librarian` to `staff`.
-- New credentials default to `student`; `staff` must be granted by a trusted administrator and must never be accepted from public registration input.
+- Reservation lifecycle upgrades are provided under `database/migrations/`.
 
-## 10. Add Sample Data
+## 11. Add Sample Data
 
 After importing the schema, add the sample catalogue:
 
@@ -160,11 +192,13 @@ mysql -u library_api -p library_management < database/seed.sql
 The seed adds 10 categories, 10 authors, 10 books, and their author links. It is
 safe to run repeatedly because existing records are updated rather than duplicated.
 
-## 11. Files
+## 12. Files
 
 ```text
 database/
 ├── README.md
+├── migrations/
+│   └── 20261213_reservations_lifecycle.sql
 ├── schema.sql
 ├── migrations/
 │   └── 2026-12-13-standardize-account-roles.sql
@@ -173,7 +207,7 @@ database/
 
 `schema.sql` contains the database structure.
 
-`migrations/` contains the account-role migration for existing installations.
+`migrations/` contains guarded upgrades for existing databases.
 
 `seed.sql` contains sample catalogue data.
 
