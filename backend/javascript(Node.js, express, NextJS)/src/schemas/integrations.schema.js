@@ -1,4 +1,5 @@
-// Defines Joi validation schemas for integration requests.
+// Joi validation schemas for the Integrations module (B8).
+// Source: npm package "joi". Task: shared dependency, must already be in package.json. Not a team module.
 const Joi = require('joi');
 
 const verifyStudentQuery = Joi.object({
@@ -7,9 +8,14 @@ const verifyStudentQuery = Joi.object({
 
 const isbnParams = Joi.object({
   isbn: Joi.string()
+    .trim()
     .pattern(/^(?:\d[- ]?){9}[\dXx]$|^(?:\d[- ]?){12}\d$/)
     .required()
 });
+
+const initiateHeaders = Joi.object({
+  'idempotency-key': Joi.string().trim().pattern(/^[A-Za-z0-9_-]{8,64}$/)
+}).unknown(true);
 
 const initiatePaymentBody = Joi.object({
   fineId: Joi.number().integer().min(1).required(),
@@ -17,26 +23,28 @@ const initiatePaymentBody = Joi.object({
 });
 
 const callbackParams = Joi.object({
-  callbackToken: Joi.string().min(32).max(128).required()
+  callbackToken: Joi.string().pattern(/^[A-Za-z0-9_-]{32,128}$/).required()
 });
 
+const callbackItem = Joi.object({
+  Name: Joi.string().required(),
+  Value: Joi.alternatives(Joi.string(), Joi.number())
+}).unknown(true);
+
+const stkCallback = Joi.object({
+  MerchantRequestID: Joi.string().max(64).required(),
+  CheckoutRequestID: Joi.string().max(64).required(),
+  ResultCode: Joi.number().integer().required(),
+  ResultDesc: Joi.string().allow('').required(),
+  CallbackMetadata: Joi.when('ResultCode', {
+    is: 0,
+    then: Joi.object({ Item: Joi.array().items(callbackItem).min(1).required() }).unknown(true).required(),
+    otherwise: Joi.object({ Item: Joi.array().items(callbackItem) }).unknown(true)
+  })
+}).unknown(true);
+
 const callbackBody = Joi.object({
-  Body: Joi.object({
-    stkCallback: Joi.object({
-      MerchantRequestID: Joi.string().required(),
-      CheckoutRequestID: Joi.string().required(),
-      ResultCode: Joi.number().integer().required(),
-      ResultDesc: Joi.string().allow('').required(),
-      CallbackMetadata: Joi.object({
-        Item: Joi.array().items(
-          Joi.object({
-            Name: Joi.string().required(),
-            Value: Joi.alternatives(Joi.string(), Joi.number())
-          }).unknown(true)
-        )
-      }).unknown(true)
-    }).unknown(true).required()
-  }).unknown(true).required()
+  Body: Joi.object({ stkCallback: stkCallback.required() }).unknown(true).required()
 }).unknown(true);
 
 const statusParams = Joi.object({
@@ -50,6 +58,7 @@ const statusQuery = Joi.object({
 module.exports = {
   verifyStudentQuery,
   isbnParams,
+  initiateHeaders,
   initiatePaymentBody,
   callbackParams,
   callbackBody,
