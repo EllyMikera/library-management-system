@@ -57,3 +57,40 @@ describe('Fines repository - createForLoan', () => {
     expect(pool.query).not.toHaveBeenCalled();
   });
 });
+
+describe('Fines repository - payment settlement (X-02)', () => {
+  let connection;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    connection = { query: jest.fn().mockResolvedValue([{ affectedRows: 1 }]) };
+  });
+
+  test('markPaid updates the fine status and receipt inside the caller transaction', async () => {
+    await repository.markPaid(connection, 20, 'QJK1ABC234');
+
+    expect(connection.query).toHaveBeenCalledTimes(1);
+    const [sql, values] = connection.query.mock.calls[0];
+    expect(sql).toContain("SET status = 'paid'");
+    expect(sql).toContain('mpesa_receipt');
+    expect(values).toEqual(['QJK1ABC234', 20]);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('markPaid tolerates a missing receipt', async () => {
+    await repository.markPaid(connection, 20, null);
+
+    expect(connection.query.mock.calls[0][1]).toEqual([null, 20]);
+  });
+
+  test('setReceipt only fills a missing receipt on a paid fine', async () => {
+    await repository.setReceipt(connection, 20, 'QJK1ABC234');
+
+    expect(connection.query).toHaveBeenCalledTimes(1);
+    const [sql, values] = connection.query.mock.calls[0];
+    expect(sql).toContain("status = 'paid'");
+    expect(sql).toContain('mpesa_receipt IS NULL');
+    expect(values).toEqual(['QJK1ABC234', 20]);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+});

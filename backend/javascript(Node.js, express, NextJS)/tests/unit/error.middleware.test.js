@@ -34,6 +34,14 @@ function createApp(errorHandler) {
     next(new ApiError('invalid', 'Invalid status'));
   });
 
+  app.get('/bad-gateway', (_request, _response, next) => {
+    next(new ApiError(502, 'External provider failed'));
+  });
+
+  app.get('/gateway-timeout', (_request, _response, next) => {
+    next(new ApiError(504, 'External provider timed out'));
+  });
+
   app.use(errorHandler);
   return app;
 }
@@ -108,6 +116,26 @@ describe('errorMiddleware', () => {
       success: false,
       message: 'Route not found: GET /missing',
       code: 'NOT_FOUND',
+    });
+  });
+
+  it('maps provider failures to specific gateway codes', async () => {
+    const app = createApp(errorMiddleware);
+
+    const badGateway = await request(app).get('/bad-gateway');
+    expect(badGateway.status).toBe(502);
+    expect(badGateway.body).toEqual({
+      success: false,
+      message: 'External provider failed',
+      code: 'BAD_GATEWAY',
+    });
+
+    const gatewayTimeout = await request(app).get('/gateway-timeout');
+    expect(gatewayTimeout.status).toBe(504);
+    expect(gatewayTimeout.body).toEqual({
+      success: false,
+      message: 'External provider timed out',
+      code: 'GATEWAY_TIMEOUT',
     });
   });
 

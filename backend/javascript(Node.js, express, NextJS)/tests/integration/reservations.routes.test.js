@@ -71,6 +71,27 @@ describe('reservations routes', () => {
       });
     });
 
+    it('accepts ready as a valid status filter', async () => {
+      const readyReservation = { ...reservation, status: 'ready' };
+      const meta = { page: 1, limit: 10, total: 1, total_pages: 1 };
+      reservationsService.listReservations.mockResolvedValue({
+        data: [readyReservation],
+        meta,
+      });
+
+      const response = await request(buildApp(member)).get(
+        '/v1/reservations?status=ready'
+      );
+
+      expect(response.status).toBe(200);
+      expect(reservationsService.listReservations).toHaveBeenCalledWith(member, {
+        status: 'ready',
+        page: 1,
+        limit: 10,
+      });
+      expect(response.body.data[0].status).toBe('ready');
+    });
+
     it('returns 422 with field details for an invalid status filter', async () => {
       const response = await request(buildApp(member)).get('/v1/reservations?status=banana');
 

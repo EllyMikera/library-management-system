@@ -17,7 +17,7 @@ All backend team members must use this schema to maintain consistency across mod
 
 ## 2. Database Structure
 
-The schema contains ten tables:
+The schema contains eleven tables:
 
 | Table | Description |
 |---|---|
@@ -31,6 +31,7 @@ The schema contains ten tables:
 | reservations | Book reservations |
 | fines | Library fines and payment records |
 | notifications | Email and SMS notifications |
+| mpesa_payments | M-Pesa payment attempts and results (Integrations) |
 
 ## 3. Requirements
 
@@ -92,7 +93,7 @@ Then:
 SHOW TABLES;
 ```
 
-You should see all ten tables listed above.
+You should see all eleven tables listed above.
 
 **Important:** The schema is intended for initial database setup. Do not import it repeatedly into an existing database because the tables already exist.
 
@@ -192,23 +193,62 @@ mysql -u library_api -p library_management < database/seed.sql
 The seed adds 10 categories, 10 authors, 10 books, and their author links. It is
 safe to run repeatedly because existing records are updated rather than duplicated.
 
+### Demo login credentials (development only)
+
+`seed.sql` creates member profiles only, and login joins through
+`member_credentials`. To make the seeded members usable in a local environment,
+run the demo credentials seed:
+
+```bash
+mysql --init-command='SET @ALLOW_DEMO_CREDENTIAL_SEED = 1' \
+  -u library_api -p library_management < database/seed-demo-credentials.sql
+```
+
+Every seeded member can then log in with the password `DemoPass123!` using their
+email address. The two seeded `member_type = 'staff'` profiles receive the
+`staff` role. **Never run this file against production:** it defines shared,
+publicly documented credentials. Without the explicit session variable shown
+above, the SQL inserts no credentials. Set the variable only for a disposable
+development database.
+
+To promote a real account to staff without exposing role assignment through the
+public registration API, update the credential row directly:
+
+```sql
+UPDATE member_credentials c
+JOIN members m ON m.id = c.member_id
+SET c.account_role = 'staff'
+WHERE m.email = 'person@example.ac.ke';
+```
+
 ## 12. Files
 
 ```text
 database/
 ├── README.md
 ├── migrations/
-│   └── 20261213_reservations_lifecycle.sql
-├── schema.sql
-├── migrations/
+│   ├── 20261213_member_credentials_role_values.sql
+│   ├── 20261213_reservations_lifecycle.sql
+│   ├── 20261213_unique_books_isbn.sql
 │   └── 2026-12-13-standardize-account-roles.sql
-└── seed.sql
+├── seeds/
+│   └── demo_seed.js
+├── schema.sql
+├── seed.sql
+└── seed-demo-credentials.sql
 ```
 
 `schema.sql` contains the database structure.
 
-`migrations/` contains guarded upgrades for existing databases.
+`migrations/` contains upgrades for existing databases. Use
+`20261213_member_credentials_role_values.sql` for the guarded role conversion;
+the older `2026-12-13-standardize-account-roles.sql` describes the same role
+mapping and should not be scheduled as an additional migration.
 
 `seed.sql` contains sample catalogue data.
+
+`seed-demo-credentials.sql` contains demo-only login credentials (never production).
+
+`seeds/demo_seed.js` adds the independent DEMO2 dataset in development.
 
 `README.md` documents setup and integration conventions.

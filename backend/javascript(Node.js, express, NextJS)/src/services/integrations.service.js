@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 
 const ApiError = require('../utils/ApiError');
+const environment = require('../config/environment');
 
 // Shared logger. Source: src/config/logger.js. Task: shared infrastructure (group leader).
 // ASSUMPTION: `module.exports = logger` with .warn(message) and .error(message) methods. Adjust if it exports something else.
@@ -9,12 +10,17 @@ const logger = require('../config/logger');
 // This module's own data access. Source: src/repositories/integrations.repository.js. Task: B8 (this module).
 const repository = require('../repositories/integrations.repository');
 
-const STAFF_ROLES = ['admin', 'librarian']; // ASSUMPTION: role names from B6's JWT. The schema enum only has member and librarian; books.routes also uses admin.
-const API_PREFIX = '/v1'; // The API base path is fixed by the task instructions (Section 1).
-const STALE_PENDING_MINUTES = 5;
+// The Fines module owns writes to the fines table, so payment settlement goes
+// through its repository rather than updating the table from Integrations.
+const finesRepository = require('../repositories/fines.repository');
 
+const API_PREFIX = '/v1'; // The API base path is fixed by the task instructions (Section 1).
+const STALE_PENDING_MINUTES = environment.mpesa.stalePendingMinutes;
+
+// Authorization roles are student and staff only. Centralizing the check
+// prevents the retired role names from creeping back into ownership rules.
 function isStaff(user) {
-  return Boolean(user) && STAFF_ROLES.includes(user.role);
+  return Boolean(user) && user.role === 'staff';
 }
 
 // ASSUMPTION: B6's authenticate middleware sets req.user with the member id as `memberId` or `id`.
@@ -25,7 +31,7 @@ function userIdOf(user) {
 
 async function fetchJson(url, options = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Number(process.env.HTTP_TIMEOUT_MS) || 10000);
+  const timer = setTimeout(() => controller.abort(), environment.httpTimeoutMs);
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
     const text = await response.text();
@@ -67,13 +73,13 @@ async function verifyStudentEnrollment(regNo) {
   else if (hasHold) ineligibilityReason = 'Member has unpaid fines';
 
   return {
-    regNo: member.regNo,
+    reg_no: member.regNo,
     enrolled,
-    fullName: maskName(member.fullName),
-    memberType: member.memberType,
-    enrollmentStatus: enrolled ? 'active' : 'inactive',
-    isEligibleToBorrow: enrolled && !hasHold,
-    ineligibilityReason
+    full_name: maskName(member.fullName),
+    member_type: member.memberType,
+    enrollment_status: enrolled ? 'active' : 'inactive',
+    is_eligible_to_borrow: enrolled && !hasHold,
+    ineligibility_reason: ineligibilityReason
   };
 }
 
@@ -116,16 +122,16 @@ async function localBookResponse(book) {
     title: book.title,
     description: book.description,
     publisher: book.publisher,
-    publishedYear: book.publishedYear,
-    categoryId: book.categoryId,
-    authorIds: authors.map((author) => author.id),
-    totalCopies: book.totalCopies,
-    authorNames: authors.map((author) => author.name),
-    pageCount: null,
-    coverUrl: null,
-    sourceProvider: 'LocalCatalogue',
-    inCatalogue: true,
-    bookId: book.id
+    published_year: book.publishedYear,
+    category_id: book.categoryId,
+    author_ids: authors.map((author) => author.id),
+    total_copies: book.totalCopies,
+    author_names: authors.map((author) => author.name),
+    page_count: null,
+    cover_url: null,
+    source_provider: 'LocalCatalogue',
+    in_catalogue: true,
+    book_id: book.id
   };
 }
 
@@ -161,16 +167,16 @@ async function lookupBookByIsbn(isbnInput) {
     title: String(record.title || '').slice(0, 255),
     description: null,
     publisher: publisher ? publisher.slice(0, 150) : null,
-    publishedYear: yearMatch ? Number(yearMatch[0]) : null,
-    categoryId: null,
-    authorIds: knownAuthors.map((author) => author.id),
-    totalCopies: 1,
-    authorNames,
-    pageCount: record.number_of_pages || null,
-    coverUrl: record.cover ? record.cover.large || record.cover.medium || null : null,
-    sourceProvider: 'OpenLibrary',
-    inCatalogue: false,
-    bookId: null
+    published_year: yearMatch ? Number(yearMatch[0]) : null,
+    category_id: null,
+    author_ids: knownAuthors.map((author) => author.id),
+    total_copies: 1,
+    author_names: authorNames,
+    page_count: record.number_of_pages || null,
+    cover_url: record.cover ? record.cover.large || record.cover.medium || null : null,
+    source_provider: 'OpenLibrary',
+    in_catalogue: false,
+    book_id: null
   };
 }
 
@@ -187,27 +193,27 @@ function darajaTimestamp() {
 
 function darajaPassword(timestamp) {
   return Buffer.from(
-    `${process.env.MPESA_SHORTCODE}${process.env.MPESA_PASSKEY}${timestamp}`
+    `${environment.mpesa.shortcode}${environment.mpesa.passkey}${timestamp}`
   ).toString('base64');
 }
 
 function buildCallbackUrl() {
-  const base = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
-  const token = process.env.MPESA_CALLBACK_TOKEN;
+  const base = String(environment.publicBaseUrl || '').replace(/\/+$/, '');
+  const token = environment.mpesa.callbackToken;
   if (!/^https:\/\//i.test(base) || !token) {
     throw new ApiError(500, 'PUBLIC_BASE_URL (https) and MPESA_CALLBACK_TOKEN must be configured');
   }
-  return `${base}${API_PREFIX}/payments/mpesa/callback/${encodeURIComponent(token)}`;
+  return `${base}${API_PREFIX}/integrations/payments/mpesa/callback/${encodeURIComponent(token)}`;
 }
 
 async function getDarajaToken() {
   if (tokenCache.value && Date.now() < tokenCache.expiresAt) return tokenCache.value;
 
   const credentials = Buffer.from(
-    `${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`
+    `${environment.mpesa.consumerKey}:${environment.mpesa.consumerSecret}`
   ).toString('base64');
   const response = await fetchJson(
-    `${process.env.MPESA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
+    `${environment.mpesa.baseUrl}/oauth/v1/generate?grant_type=client_credentials`,
     { headers: { Authorization: `Basic ${credentials}` } }
   );
   if (!response.ok || !response.body || !response.body.access_token) {
@@ -221,17 +227,17 @@ async function getDarajaToken() {
 async function darajaStkPush({ phone, amount, fineId, callbackUrl }) {
   const token = await getDarajaToken();
   const timestamp = darajaTimestamp();
-  const response = await fetchJson(`${process.env.MPESA_BASE_URL}/mpesa/stkpush/v1/processrequest`, {
+  const response = await fetchJson(`${environment.mpesa.baseUrl}/mpesa/stkpush/v1/processrequest`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      BusinessShortCode: process.env.MPESA_SHORTCODE,
+      BusinessShortCode: environment.mpesa.shortcode,
       Password: darajaPassword(timestamp),
       Timestamp: timestamp,
       TransactionType: 'CustomerPayBillOnline',
       Amount: amount,
       PartyA: phone,
-      PartyB: process.env.MPESA_SHORTCODE,
+      PartyB: environment.mpesa.shortcode,
       PhoneNumber: phone,
       CallBackURL: callbackUrl,
       AccountReference: `FINE-${fineId}`.slice(0, 12),
@@ -249,11 +255,11 @@ async function darajaStkPush({ phone, amount, fineId, callbackUrl }) {
 async function darajaStkQuery(checkoutRequestId) {
   const token = await getDarajaToken();
   const timestamp = darajaTimestamp();
-  const response = await fetchJson(`${process.env.MPESA_BASE_URL}/mpesa/stkpushquery/v1/query`, {
+  const response = await fetchJson(`${environment.mpesa.baseUrl}/mpesa/stkpushquery/v1/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      BusinessShortCode: process.env.MPESA_SHORTCODE,
+      BusinessShortCode: environment.mpesa.shortcode,
       Password: darajaPassword(timestamp),
       Timestamp: timestamp,
       CheckoutRequestID: checkoutRequestId
@@ -296,12 +302,12 @@ function scopeIdempotencyKey(key, user) {
 
 function toInitiateResponse(payment) {
   return {
-    checkoutRequestId: payment.checkoutRequestId,
-    merchantRequestId: payment.merchantRequestId,
-    fineId: payment.fineId,
+    checkout_request_id: payment.checkoutRequestId,
+    merchant_request_id: payment.merchantRequestId,
+    fine_id: payment.fineId,
     amount: payment.amount,
     status: payment.status,
-    customerMessage: 'Success. Request accepted for processing'
+    customer_message: 'Success. Request accepted for processing'
   };
 }
 
@@ -334,7 +340,8 @@ async function applyPaymentResult(checkoutRequestId, { merchantRequestId, result
 
     if (payment.status !== 'pending') {
       if (payment.status === 'paid' && !payment.mpesaReceipt && receipt) {
-        await repository.setPaymentReceipt(payment.id, payment.fineId, receipt, connection);
+        await repository.setPaymentReceipt(payment.id, receipt, connection);
+        await finesRepository.setReceipt(connection, payment.fineId, receipt);
       } else if (payment.status !== 'paid' && Number(resultCode) === 0) {
         logger.warn(`Late successful M-Pesa result for ${payment.status} payment ${payment.id}; reconcile manually`);
       }
@@ -355,12 +362,12 @@ async function applyPaymentResult(checkoutRequestId, { merchantRequestId, result
       connection
     );
     if (status === 'paid') {
-      await repository.markFinePaid(payment.fineId, finalReceipt, connection);
+      await finesRepository.markPaid(connection, payment.fineId, finalReceipt);
     }
   });
 }
 
-async function initiateMpesaPayment({ fineId, phone }, user, idempotencyKey) {
+async function initiateMpesaPayment({ fine_id: fineId, phone }, user, idempotencyKey) {
   if (!user) throw new ApiError(401, 'Authentication required');
 
   const callbackUrl = buildCallbackUrl();
@@ -371,20 +378,17 @@ async function initiateMpesaPayment({ fineId, phone }, user, idempotencyKey) {
     if (replay) return replay;
   }
 
-  const { paymentId, fine, payerPhone } = await repository.withTransaction(async (connection) => {
-    const found = await repository.findFineById(fineId, connection, true);
-    if (!found) throw new AppError(404, 'NOT_FOUND', `Fine ${fineId} was not found`);
-    if (user && user.role === 'student' && found.memberId !== user.memberId) {
-      throw new AppError(403, 'FORBIDDEN', 'You can only pay your own fines');
-    }
-    if (found.status === 'paid') {
-      throw new AppError(409, 'FINE_ALREADY_PAID', 'This fine has already been paid');
-    }
-    const pending = await repository.findPendingPaymentForFine(fineId, connection);
-    if (pending) {
-      throw new AppError(409, 'PAYMENT_PENDING', 'A payment for this fine is already pending');
-    }
-
+  let created;
+  try {
+    created = await repository.withTransaction(async (connection) => {
+      const found = await repository.findFineById(fineId, connection, true);
+      if (!found) throw new ApiError(404, `Fine ${fineId} was not found`);
+      if (!isStaff(user) && found.memberId !== userIdOf(user)) {
+        throw new ApiError(403, 'You can only pay your own fines');
+      }
+      if (found.status === 'paid') {
+        throw new ApiError(409, 'This fine has already been paid');
+      }
       await repository.expireStalePendingPayments(fineId, STALE_PENDING_MINUTES, connection);
       const pending = await repository.findPendingPaymentForFine(fineId, connection);
       if (pending) {
@@ -431,12 +435,12 @@ async function initiateMpesaPayment({ fineId, phone }, user, idempotencyKey) {
   await repository.attachCheckoutIds(paymentId, daraja.CheckoutRequestID, daraja.MerchantRequestID);
 
   return {
-    checkoutRequestId: daraja.CheckoutRequestID,
-    merchantRequestId: daraja.MerchantRequestID,
-    fineId,
+    checkout_request_id: daraja.CheckoutRequestID,
+    merchant_request_id: daraja.MerchantRequestID,
+    fine_id: fineId,
     amount: fine.amount,
     status: 'pending',
-    customerMessage: daraja.CustomerMessage
+    customer_message: daraja.CustomerMessage
   };
 }
 
@@ -463,7 +467,7 @@ async function confirmWithDaraja(checkoutRequestId) {
 }
 
 async function handleMpesaCallback(callbackToken, payload) {
-  if (!process.env.MPESA_CALLBACK_TOKEN || !tokensMatch(callbackToken, process.env.MPESA_CALLBACK_TOKEN)) {
+  if (!environment.mpesa.callbackToken || !tokensMatch(callbackToken, environment.mpesa.callbackToken)) {
     throw new ApiError(403, 'Invalid callback token');
   }
 
@@ -524,8 +528,8 @@ async function getMpesaPaymentStatus(checkoutRequestId, refresh, user) {
   let payment = await repository.findPaymentByCheckoutRequestId(checkoutRequestId);
   if (!payment) throw new ApiError(404, `Payment ${checkoutRequestId} was not found`);
 
-  if (user && user.role === 'student' && payment.memberId !== user.memberId) {
-    throw new AppError(403, 'FORBIDDEN', 'You can only view your own payments');
+  if (!isStaff(user) && payment.memberId !== userIdOf(user)) {
+    throw new ApiError(403, 'You can only view your own payments');
   }
 
   if (refresh && payment.status === 'pending') {
@@ -543,15 +547,15 @@ async function getMpesaPaymentStatus(checkoutRequestId, refresh, user) {
   }
 
   return {
-    checkoutRequestId: payment.checkoutRequestId,
-    fineId: payment.fineId,
+    checkout_request_id: payment.checkoutRequestId,
+    fine_id: payment.fineId,
     amount: payment.amount,
     status: payment.status,
-    mpesaReceipt: payment.mpesaReceipt,
-    resultCode: payment.resultCode,
-    resultDesc: payment.resultDesc,
-    initiatedAt: payment.initiatedAt,
-    completedAt: payment.completedAt
+    mpesa_receipt: payment.mpesaReceipt,
+    result_code: payment.resultCode,
+    result_desc: payment.resultDesc,
+    initiated_at: payment.initiatedAt,
+    completed_at: payment.completedAt
   };
 }
 
@@ -560,5 +564,6 @@ module.exports = {
   lookupBookByIsbn,
   initiateMpesaPayment,
   handleMpesaCallback,
-  getMpesaPaymentStatus
+  getMpesaPaymentStatus,
+  buildCallbackUrl,
 };

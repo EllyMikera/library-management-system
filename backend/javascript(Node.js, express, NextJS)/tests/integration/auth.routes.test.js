@@ -32,23 +32,33 @@ describe('POST /v1/auth/login', () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
-      token: 'access-token',
-      memberId: 7,
-      role: 'student',
+      success: true,
+      message: 'Login successful',
+      data: {
+        token: 'access-token',
+        member_id: 7,
+        role: 'student',
+      },
     });
   });
 
-  it('rejects invalid input using the documented bad-request status', async () => {
+  it('rejects invalid input with the shared validation status', async () => {
     const response = await request(app)
       .post('/v1/auth/login')
       .send({ email: 'not-an-email' });
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     expect(response.body).toMatchObject({
       success: false,
-      code: 'BAD_REQUEST',
+      code: 'VALIDATION_FAILED',
       message: 'Validation failed',
     });
+    expect(response.body.errors).toEqual(
+      expect.arrayContaining([
+        { field: 'email', message: 'must be a valid email' },
+        { field: 'password', message: 'is required' },
+      ])
+    );
     expect(authService.login).not.toHaveBeenCalled();
   });
 

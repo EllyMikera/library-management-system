@@ -92,6 +92,26 @@ module.exports = {
     };
     },
 
+  // Integrations calls this inside its payment transaction so the Fines module
+  // remains the sole writer of fine status. See INTEGRATION_AUDIT_REPORT X-02.
+  async markPaid(connection, fineId, receipt) {
+    await connection.query(
+      `UPDATE fines
+       SET status = 'paid', paid_at = UTC_TIMESTAMP(3), mpesa_receipt = ?
+       WHERE id = ? AND status = 'unpaid'`,
+      [receipt || null, fineId]
+    );
+  },
+
+  async setReceipt(connection, fineId, receipt) {
+    await connection.query(
+      `UPDATE fines
+       SET mpesa_receipt = ?
+       WHERE id = ? AND status = 'paid' AND mpesa_receipt IS NULL`,
+      [receipt, fineId]
+    );
+  },
+
   async createForLoan(connection, { loan_id, amount, reason }) {
     const [existingRows] = await connection.query(
       `SELECT id

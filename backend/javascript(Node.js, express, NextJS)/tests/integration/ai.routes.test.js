@@ -19,7 +19,12 @@ jest.mock('../../src/services/ai.service', () => ({
 }));
 
 jest.mock('../../src/middlewares/auth.middleware', () => ({
-  authenticate: (_request, _response, next) => next(),
+  authenticate: (request, _response, next) => {
+    const role = request.headers['x-test-role'] || 'staff';
+    const memberId = Number(request.headers['x-test-member'] || 1);
+    request.user = { id: memberId, member_id: memberId, memberId, role };
+    next();
+  },
 }));
 
 const aiRoutes = require('../../src/routes/ai.routes');
@@ -56,6 +61,7 @@ describe('AI routes', () => {
         recommendations: [{ book_id: 10, title: 'A Book' }],
       },
     });
+    expect(aiService.getRecommendations).toHaveBeenCalledWith(1, 2);
   });
 
   it('returns a standard 404 for a nonexistent member', async () => {
@@ -75,6 +81,54 @@ describe('AI routes', () => {
     });
   });
 
+  it('allows a student to read their own recommendations', async () => {
+    aiService.getRecommendations.mockResolvedValue({
+      member_id: 1,
+      recommendations: [],
+    });
+
+    const response = await request(createApp())
+      .get('/v1/ai/recommendations/1')
+      .set('x-test-role', 'student')
+      .set('x-test-member', '1');
+
+    expect(response.status).toBe(200);
+    expect(aiService.getRecommendations).toHaveBeenCalledWith(1, 10);
+  });
+
+  it("forbids a student from reading another member's recommendations", async () => {
+    const response = await request(createApp())
+      .get('/v1/ai/recommendations/2')
+      .set('x-test-role', 'student')
+      .set('x-test-member', '1');
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('You can only view your own recommendations');
+    expect(aiService.getRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('requires the staff role for demand forecasting', async () => {
+    const response = await request(createApp())
+      .get('/v1/ai/forecast/demand')
+      .set('x-test-role', 'student');
+
+    expect(response.status).toBe(403);
+    expect(aiService.forecastDemand).not.toHaveBeenCalled();
+  });
+
+  it('requires the staff role for book categorization', async () => {
+    const response = await request(createApp())
+      .post('/v1/ai/categorize')
+      .set('x-test-role', 'student')
+      .send({
+        title: 'Programming Basics',
+        description: 'An introduction to programming fundamentals.',
+      });
+
+    expect(response.status).toBe(403);
+    expect(aiService.categorizeBook).not.toHaveBeenCalled();
+  });
+
   it('returns paginated search results', async () => {
     aiService.searchBooks.mockResolvedValue({
       books: [{ book_id: 10, title: 'A Book' }],
@@ -91,6 +145,12 @@ describe('AI routes', () => {
       message: 'Books retrieved successfully',
       data: [{ book_id: 10, title: 'A Book' }],
       meta: { page: 2, limit: 1, total: 2, total_pages: 2 },
+    });
+    expect(aiService.searchBooks).toHaveBeenCalledWith({
+      query: 'A Book',
+      categoryId: undefined,
+      page: 2,
+      limit: 1,
     });
   });
 

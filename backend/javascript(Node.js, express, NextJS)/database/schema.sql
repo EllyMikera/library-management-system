@@ -63,7 +63,7 @@ CREATE TABLE books (
         REFERENCES categories(id)
         ON DELETE RESTRICT,
 
-    KEY idx_books_isbn (isbn),
+    UNIQUE KEY uq_books_isbn (isbn),
     KEY idx_books_title (title),
     KEY idx_books_category_id (category_id)
 ) ENGINE=InnoDB

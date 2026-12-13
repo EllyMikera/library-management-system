@@ -9,7 +9,7 @@ const validateBody = require('../middlewares/validate.middleware');
 const { authenticate } = require('../middlewares/auth.middleware');
 
 // Role middleware. Source: src/middlewares/role.middleware.js. Task: B6 (Kelvin).
-// ASSUMPTION: exports { authorize } taking role names as separate arguments, authorize('admin', 'librarian').
+// ASSUMPTION: exports { authorize } taking role names as separate arguments, e.g. authorize('staff').
 // The "authorize is not a function" crash in books.routes.js suggests this name may differ. Check it before running.
 const { authorize } = require('../middlewares/role.middleware');
 
@@ -74,7 +74,7 @@ router.get(
   '/external/isbn/:isbn',
   authenticate,
   authorize('staff'),
-  validate({ params: schema.isbnParams }),
+  validateParts({ params: schema.isbnParams }),
   controller.lookupBookByIsbn
 );
 
@@ -95,7 +95,7 @@ router.post(
 );
 
 router.get(
-  '/payments/mpesa/status/:checkoutRequestId',
+  '/payments/mpesa/status/:checkout_request_id',
   authenticate,
   validateParts({ params: schema.statusParams, query: schema.statusQuery }),
   controller.getMpesaPaymentStatus

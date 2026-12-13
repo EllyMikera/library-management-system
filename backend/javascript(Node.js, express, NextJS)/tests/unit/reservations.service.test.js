@@ -7,6 +7,7 @@ jest.mock('../../src/repositories/reservations.repository', () => ({
   findAll: jest.fn(),
   findById: jest.fn(),
   findActiveByBookAndMember: jest.fn(),
+  findMemberEligibility: jest.fn(),
   findBookAvailability: jest.fn(),
   create: jest.fn(),
   markCancelled: jest.fn(),
@@ -32,6 +33,11 @@ async function expectApiError(promise, statusCode) {
 describe('reservations.service', () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    reservationsRepository.findMemberEligibility.mockResolvedValue({
+      id: 7,
+      is_active: true,
+      unpaid_fines: 0,
+    });
   });
 
   describe('listReservations', () => {
@@ -101,13 +107,24 @@ describe('reservations.service', () => {
     it('creates a reservation for the logged-in member', async () => {
       reservationsRepository.findBookAvailability.mockResolvedValue({ id: 12, available_copies: 0 });
       reservationsRepository.findActiveByBookAndMember.mockResolvedValue(null);
-      reservationsRepository.create.mockResolvedValue(42);
-      reservationsRepository.findById.mockResolvedValue(waitingReservation);
+      reservationsRepository.create.mockResolvedValue(waitingReservation);
 
       const result = await reservationsService.createReservation(member, { book_id: 12 });
 
       expect(reservationsRepository.create).toHaveBeenCalledWith({ bookId: 12, memberId: 7 });
       expect(result).toEqual(waitingReservation);
+      expect(reservationsRepository.findById).not.toHaveBeenCalled();
+    });
+
+    it('uses the transactional eligibility check if a fine appears after the service precheck', async () => {
+      reservationsRepository.findBookAvailability.mockResolvedValue({ id: 12, available_copies: 0 });
+      reservationsRepository.findActiveByBookAndMember.mockResolvedValue(null);
+      reservationsRepository.create.mockRejectedValue(
+        new ApiError(403, 'Members with unpaid fines cannot place reservations')
+      );
+
+      await expectApiError(reservationsService.createReservation(member, { book_id: 12 }), 403);
+      expect(reservationsRepository.create).toHaveBeenCalledWith({ bookId: 12, memberId: 7 });
     });
 
     it('returns 404 when the book does not exist', async () => {
@@ -121,6 +138,33 @@ describe('reservations.service', () => {
       reservationsRepository.findBookAvailability.mockResolvedValue({ id: 12, available_copies: 2 });
 
       await expectApiError(reservationsService.createReservation(member, { book_id: 12 }), 422);
+      expect(reservationsRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 for an inactive member', async () => {
+      reservationsRepository.findMemberEligibility.mockResolvedValue({
+        id: 7,
+        is_active: false,
+        unpaid_fines: 0,
+      });
+
+      await expectApiError(reservationsService.createReservation(member, { book_id: 12 }), 403);
+      expect(reservationsRepository.findBookAvailability).not.toHaveBeenCalled();
+      expect(reservationsRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 for a member with unpaid fines', async () => {
+      reservationsRepository.findMemberEligibility.mockResolvedValue({
+        id: 7,
+        is_active: true,
+        unpaid_fines: 2,
+      });
+
+      await expectApiError(
+        reservationsService.createReservation(member, { book_id: 12 }),
+        403
+      );
+      expect(reservationsRepository.findBookAvailability).not.toHaveBeenCalled();
       expect(reservationsRepository.create).not.toHaveBeenCalled();
     });
 

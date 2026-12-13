@@ -1,12 +1,25 @@
 
 const aiService = require('../services/ai.service');
+const ApiError = require('../utils/ApiError');
 const ApiResponse = require('../utils/ApiResponse');
 
 // 1. Book recommendations
 async function getRecommendations(request, response, next) {
   try {
-    const memberId = Number(request.params.member_id);
-    const limit = Number(request.query.limit || 10);
+    const params = response.locals.params || request.params;
+    const query = response.locals.query || request.query;
+    const memberId = Number(params.member_id);
+    const limit = Number(query.limit || 10);
+
+    const requester = request.user || {};
+    const requesterRole = String(requester.role || '').toLowerCase();
+    const requesterId = Number(
+      requester.member_id !== undefined ? requester.member_id : requester.id
+    );
+
+    if (requesterRole !== 'staff' && requesterId !== memberId) {
+      throw new ApiError(403, 'You can only view your own recommendations');
+    }
 
     const data = await aiService.getRecommendations(memberId, limit);
 
@@ -26,7 +39,7 @@ async function searchBooks(request, response, next) {
       category_id: categoryId,
       page = 1,
       limit = 10,
-    } = request.query;
+    } = response.locals.query || request.query;
 
     const data = await aiService.searchBooks({
       query,
@@ -50,11 +63,12 @@ async function searchBooks(request, response, next) {
 // 3. Demand forecasting
 async function forecastDemand(request, response, next) {
   try {
-    const categoryId = request.query.category_id
-      ? Number(request.query.category_id)
+    const query = response.locals.query || request.query;
+    const categoryId = query.category_id
+      ? Number(query.category_id)
       : undefined;
 
-    const forecastDays = Number(request.query.forecast_days || 30);
+    const forecastDays = Number(query.forecast_days || 30);
 
     const data = await aiService.forecastDemand(
       categoryId,

@@ -1,4 +1,6 @@
 const pool = require('../config/database');
+const ApiError = require('../utils/ApiError');
+const withTransaction = require('../utils/with-transaction');
 
 const SELECT_RESERVATION = `
   SELECT
@@ -45,6 +47,23 @@ async function findActiveByBookAndMember(bookId, memberId) {
   return rows[0] || null;
 }
 
+async function findMemberEligibility(memberId) {
+  const [rows] = await pool.query(
+    `SELECT m.id, m.is_active,
+       (SELECT COUNT(*) FROM fines f
+        JOIN loans l ON l.id = f.loan_id
+        WHERE l.member_id = m.id AND f.status = 'unpaid') AS unpaid_fines
+     FROM members m WHERE m.id = ?`,
+    [memberId]
+  );
+  if (!rows[0]) return null;
+  return {
+    id: rows[0].id,
+    is_active: Boolean(rows[0].is_active),
+    unpaid_fines: Number(rows[0].unpaid_fines),
+  };
+}
+
 async function findBookAvailability(bookId) {
   const [rows] = await pool.query(
     `SELECT b.id,
@@ -62,12 +81,104 @@ async function findBookAvailability(bookId) {
 }
 
 async function create({ bookId, memberId }) {
-  const [result] = await pool.query(
-    `INSERT INTO reservations (book_id, member_id, status, reserved_at)
-     VALUES (?, ?, 'waiting', UTC_TIMESTAMP(3))`,
-    [bookId, memberId]
+  return withTransaction(pool, async (connection) => {
+
+    // Keep the same book -> member lock order as loan creation. This serializes
+    // reservation creation with deactivation and prevents a late active hold.
+    const [books] = await connection.query(
+      'SELECT id, total_copies FROM books WHERE id = ? FOR UPDATE',
+      [bookId]
+    );
+    if (!books.length) throw new ApiError(404, 'Book not found');
+
+    const [members] = await connection.query(
+      'SELECT id, is_active FROM members WHERE id = ? FOR UPDATE',
+      [memberId]
+    );
+    if (!members.length) throw new ApiError(404, 'Member not found');
+    if (!members[0].is_active) {
+      throw new ApiError(403, 'Inactive members cannot place reservations');
+    }
+
+    const [unpaidFines] = await connection.query(
+      `SELECT f.id
+       FROM fines f
+       JOIN loans l ON l.id = f.loan_id
+       WHERE l.member_id = ? AND f.status = 'unpaid'
+       LIMIT 1 FOR UPDATE`,
+      [memberId]
+    );
+    if (unpaidFines.length > 0) {
+      throw new ApiError(403, 'Members with unpaid fines cannot place reservations');
+    }
+
+    const [existing] = await connection.query(
+      `SELECT id FROM reservations
+       WHERE book_id = ? AND member_id = ?
+         AND status IN ('waiting', 'ready')
+         AND (status = 'waiting' OR expires_at > UTC_TIMESTAMP(3))
+       ORDER BY reserved_at ASC, id ASC
+       LIMIT 1 FOR UPDATE`,
+      [bookId, memberId]
+    );
+    if (existing.length > 0) {
+      throw new ApiError(409, 'You already have an active reservation for this book');
+    }
+
+    // These are locking reads so they observe committed inventory changes
+    // even under REPEATABLE-READ. The book lock serializes allocation writers.
+    const [activeLoans] = await connection.query(
+      `SELECT id FROM loans
+       WHERE book_id = ? AND returned_at IS NULL
+       FOR UPDATE`,
+      [bookId]
+    );
+    const [readyHolds] = await connection.query(
+      `SELECT id FROM reservations
+       WHERE book_id = ? AND status = 'ready'
+         AND expires_at > UTC_TIMESTAMP(3)
+       FOR UPDATE`,
+      [bookId]
+    );
+    const availableCopies = Number(books[0].total_copies) - activeLoans.length - readyHolds.length;
+    if (availableCopies > 0) {
+      throw new ApiError(422, 'This book is available now, so it can be borrowed instead of reserved');
+    }
+
+    const [result] = await connection.query(
+      `INSERT INTO reservations (book_id, member_id, status, reserved_at)
+       VALUES (?, ?, 'waiting', UTC_TIMESTAMP(3))`,
+      [bookId, memberId]
+    );
+    const [createdRows] = await connection.query(
+      `${SELECT_RESERVATION} WHERE r.id = ?`,
+      [result.insertId]
+    );
+    if (!createdRows.length) {
+      throw new ApiError(500, 'Reservation could not be retrieved after creation');
+    }
+
+    return createdRows[0];
+  }, 'Reservation creation');
+}
+
+async function cancelActiveForMember(memberId, connection) {
+  const [readyRows] = await connection.query(
+    `SELECT book_id FROM reservations
+     WHERE member_id = ? AND status = 'ready'
+     FOR UPDATE`,
+    [memberId]
   );
-  return result.insertId;
+  const [result] = await connection.query(
+    `UPDATE reservations
+     SET status = 'cancelled'
+     WHERE member_id = ? AND status IN ('waiting', 'ready')`,
+    [memberId]
+  );
+  return {
+    affectedRows: result.affectedRows,
+    releasedBookIds: [...new Set(readyRows.map((row) => Number(row.book_id)))],
+  };
 }
 
 async function markCancelled(id) {
@@ -85,45 +196,43 @@ async function promoteOneWaitingForBook(bookId, connection) {
   const [waiting] = await connection.query(
     `SELECT id, member_id FROM reservations
      WHERE book_id = ? AND status = 'waiting'
-     ORDER BY reserved_at ASC, id ASC LIMIT 1 FOR UPDATE`,
+     ORDER BY reserved_at ASC, id ASC FOR UPDATE`,
     [bookId]
   );
-  if (!waiting.length) return null;
+  for (const candidate of waiting) {
+    // Recheck member status with a current locking read. Deactivation can
+    // overlap this reservation-first order, so the complete transaction paths
+    // use bounded deadlock retries.
+    const [members] = await connection.query(
+      'SELECT is_active FROM members WHERE id = ? FOR UPDATE',
+      [candidate.member_id]
+    );
+    if (!members.length || !members[0].is_active) continue;
 
-  const [result] = await connection.query(
-    `UPDATE reservations
-     SET status = 'ready',
-         expires_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 48 HOUR)
-     WHERE id = ? AND status = 'waiting'`,
-    [waiting[0].id]
-  );
+    const [unpaidFines] = await connection.query(
+      `SELECT f.id
+       FROM fines f
+       JOIN loans l ON l.id = f.loan_id
+       WHERE l.member_id = ? AND f.status = 'unpaid'
+       LIMIT 1 FOR UPDATE`,
+      [candidate.member_id]
+    );
+    if (unpaidFines.length) continue;
 
-  if (result.affectedRows !== 1) return null;
-  return { ...waiting[0], status: 'ready' };
+    const [result] = await connection.query(
+      `UPDATE reservations
+       SET status = 'ready',
+           expires_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 48 HOUR)
+       WHERE id = ? AND status = 'waiting'`,
+      [candidate.id]
+    );
+
+    if (result.affectedRows === 1) return { ...candidate, status: 'ready' };
+  }
+
+  return null;
 }
 
-// Public single-promotion operation. It will not create a second live hold
-// when the caller has not established that another copy is available.
-async function promoteNextForBook(bookId, connection) {
-  await connection.query(
-    `UPDATE reservations
-     SET status = 'expired'
-     WHERE book_id = ? AND status = 'ready'
-       AND expires_at <= UTC_TIMESTAMP(3)`,
-    [bookId]
-  );
-
-  const [existing] = await connection.query(
-    `SELECT id FROM reservations
-     WHERE book_id = ? AND status = 'ready'
-       AND expires_at > UTC_TIMESTAMP(3)
-     ORDER BY reserved_at ASC, id ASC LIMIT 1 FOR UPDATE`,
-    [bookId]
-  );
-
-  if (existing.length) return null;
-  return promoteOneWaitingForBook(bookId, connection);
-}
 // Only the member with the unexpired ready hold may consume that held copy.
 async function fulfillReservation(bookId, memberId, connection) {
   const [rows] = await connection.query(
@@ -156,7 +265,7 @@ async function expireOverdueHoldsForBook(bookId, connection) {
   );
 
   const [books] = await connection.query(
-    'SELECT total_copies FROM books WHERE id = ?',
+    'SELECT total_copies FROM books WHERE id = ? FOR UPDATE',
     [bookId]
   );
   if (!books.length) return [];
@@ -164,20 +273,22 @@ async function expireOverdueHoldsForBook(bookId, connection) {
   const promoted = [];
 
   while (true) {
-    const [[{ active }]] = await connection.query(
-      `SELECT COUNT(*) AS active FROM loans
-       WHERE book_id = ? AND returned_at IS NULL`,
+    const [activeLoans] = await connection.query(
+      `SELECT id FROM loans
+       WHERE book_id = ? AND returned_at IS NULL
+       FOR UPDATE`,
       [bookId]
     );
 
-    const [[{ held }]] = await connection.query(
-      `SELECT COUNT(*) AS held FROM reservations
+    const [readyHolds] = await connection.query(
+      `SELECT id FROM reservations
        WHERE book_id = ? AND status = 'ready'
-         AND expires_at > UTC_TIMESTAMP(3)`,
+         AND expires_at > UTC_TIMESTAMP(3)
+       FOR UPDATE`,
       [bookId]
     );
 
-    if (Number(active) + Number(held) >= Number(books[0].total_copies)) {
+    if (activeLoans.length + readyHolds.length >= Number(books[0].total_copies)) {
       break;
     }
 
@@ -192,36 +303,49 @@ async function expireOverdueHoldsForBook(bookId, connection) {
 // Background maintenance entry point. It locks books in ascending order,
 // expires overdue holds, and promotes waiting members into newly free copies.
 async function expireOverdueHolds() {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-    const [rows] = await connection.query(
-      `SELECT DISTINCT book_id FROM reservations
-       WHERE status = 'ready' AND expires_at <= UTC_TIMESTAMP(3)
-       ORDER BY book_id ASC`
-    );
+  // Discover candidates outside the transaction so its REPEATABLE-READ view
+  // is not established before it waits for each book's allocation lock.
+  const [rows] = await pool.query(
+    `SELECT DISTINCT book_id FROM reservations
+     WHERE (status = 'ready' AND expires_at <= UTC_TIMESTAMP(3))
+        OR status = 'waiting'
+     ORDER BY book_id ASC`
+  );
+
+  return withTransaction(pool, async (connection) => {
     for (const row of rows) {
-      await connection.query('SELECT id FROM books WHERE id = ? FOR UPDATE', [row.book_id]);
+      const [books] = await connection.query(
+        'SELECT id FROM books WHERE id = ? FOR UPDATE',
+        [row.book_id]
+      );
+      if (!books.length) continue;
       await expireOverdueHoldsForBook(row.book_id, connection);
     }
-    await connection.commit();
     return rows.length;
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
+  }, 'Reservation expiry sweep');
+}
+
+async function promoteWaitingForBook(bookId) {
+  return withTransaction(pool, async (connection) => {
+    const [books] = await connection.query(
+      'SELECT id FROM books WHERE id = ? FOR UPDATE',
+      [bookId]
+    );
+    if (!books.length) return [];
+    return expireOverdueHoldsForBook(bookId, connection);
+  }, 'Reservation promotion');
 }
 
 module.exports = {
   findAll,
   findById,
   findActiveByBookAndMember,
+  findMemberEligibility,
   findBookAvailability,
   create,
+  cancelActiveForMember,
+  promoteWaitingForBook,
   markCancelled,
-  promoteNextForBook,
   fulfillReservation,
   expireOverdueHolds,
   expireOverdueHoldsForBook,

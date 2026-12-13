@@ -35,6 +35,8 @@ describe('AI repository', () => {
     expect(sql).toContain('b.category_id = ?');
     expect(sql).toContain('OR b.description LIKE ?');
     expect(sql).toContain('HAVING');
+    expect(sql).toContain("r.status = 'ready'");
+    expect(sql).toContain('r.expires_at > UTC_TIMESTAMP(3)');
     expect(params).toEqual([
       2,
       '%network%',
@@ -71,7 +73,7 @@ describe('AI repository', () => {
     ]);
   });
 
-  it('counts available books with a correlated outstanding-loan subquery', async () => {
+  it('counts available books with outstanding-loan and ready-hold subqueries', async () => {
     pool.execute.mockResolvedValue([[{ total: 2 }]]);
 
     await expect(
@@ -84,6 +86,9 @@ describe('AI repository', () => {
     expect(sql).toContain('FROM loans l');
     expect(sql).toContain('l.book_id = b.id');
     expect(sql).toContain('l.returned_at IS NULL');
+    expect(sql).toContain("FROM reservations r");
+    expect(sql).toContain("r.status = 'ready'");
+    expect(sql).toContain('r.expires_at > UTC_TIMESTAMP(3)');
     expect(sql).toContain(')) > 0');
     expect(sql).toContain('COUNT(DISTINCT b.id)');
     expect(params).toEqual([]);

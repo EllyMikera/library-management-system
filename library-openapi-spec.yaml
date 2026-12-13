@@ -2,48 +2,22 @@ openapi: 3.0.3
 info:
   title: Kisii University Library API
   version: 1.0.0
-  description: "API for searching the catalog, borrowing, reserving, renewing and returning books, and\
-    \ paying fines. \n"
+  description: API for searching the catalog, borrowing, reserving, renewing and returning books, and paying fines.
 servers:
-- url: http://localhost:3000/v1
-  description: Local development server. Add the confirmed deployment URL before publication.
-tags:
-- name: Books
-  description: Search, retrieve, create, update, and remove library books.
-- name: Members
-  description: Register and manage library member profiles.
-- name: Loans
-  description: Borrow, return, renew, and review book loans.
-- name: Reservations
-  description: Reserve books and manage reservation status.
-- name: Fines
-  description: Calculate, review, and pay library fines.
-- name: Categories
-  description: Browse and maintain book categories.
-- name: Authors
-  description: Browse and maintain author records.
-- name: Notifications
-  description: Queue and review email and SMS notifications.
-- name: External
-  description: Operations that connect to external registries and services.
-- name: AI
-  description: AI-assisted recommendations, search, forecasts, categorization, and support.
-- name: Auth
-  description: Authentication and token operations.
-- name: System
-  description: Service health and operational status.
+  - url: http://localhost:3000/v1
+    description: Local development server. Add the confirmed deployment URL before publication.
 security:
-- bearerAuth: []
+  - bearerAuth: []
 paths:
   /health:
     get:
       tags:
-      - System
-      summary: Check that the API and database are running
+        - System
+      summary: Check that the API process is running
       security: []
       responses:
-        '200':
-          description: The API is running
+        "200":
+          description: The API process is running
           content:
             application/json:
               schema:
@@ -55,13 +29,13 @@ paths:
                   database:
                     type: string
                     example: connected
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
       operationId: checkHealth
   /auth/login:
     post:
       tags:
-      - Auth
+        - Auth
       summary: Log in and receive a token
       security: []
       requestBody:
@@ -69,187 +43,187 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LoginRequest'
+              $ref: "#/components/schemas/LoginRequest"
       responses:
-        '200':
+        "200":
           description: Login worked
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
       operationId: login
   /books:
     get:
       tags:
-      - Books
+        - Books
       summary: List or search books
       parameters:
-      - name: q
-        in: query
-        description: Search text (title, author or ISBN)
-        schema:
-          type: string
-      - name: categoryId
-        in: query
-        schema:
-          type: integer
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/Limit'
-      - name: sort
-        in: query
-        description: Field to sort by, prefix with - for descending (e.g. -title)
-        schema:
-          type: string
+        - name: q
+          in: query
+          description: Search text (title, author or ISBN)
+          schema:
+            type: string
+        - name: category_id
+          in: query
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: sort
+          in: query
+          description: Field to sort by, prefix with - for descending (e.g. -title)
+          schema:
+            type: string
       responses:
-        '200':
+        "200":
           description: A page of books
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BookList'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/BookList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
       operationId: listBooks
     post:
       tags:
-      - Books
+        - Books
       summary: Add a book
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BookInput'
+              $ref: "#/components/schemas/BookInput"
       responses:
-        '201':
+        "201":
           description: Book created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Book'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/Book"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
       operationId: createBook
   /books/{bookId}:
     parameters:
-    - $ref: '#/components/parameters/BookId'
+      - $ref: "#/components/parameters/BookId"
     get:
       tags:
-      - Books
+        - Books
       summary: Get one book
       responses:
-        '200':
+        "200":
           description: The book
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Book'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Book"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: getBook
     put:
       tags:
-      - Books
+        - Books
       summary: Replace a book
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BookInput'
+              $ref: "#/components/schemas/BookInput"
       responses:
-        '200':
+        "200":
           description: Book updated
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Book'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Book"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: replaceBook
     patch:
       tags:
-      - Books
+        - Books
       summary: Change part of a book
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BookPatch'
+              $ref: "#/components/schemas/BookPatch"
       responses:
-        '200':
+        "200":
           description: Book updated
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Book'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Book"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: updateBook
     delete:
       tags:
-      - Books
+        - Books
       summary: Remove a book
       responses:
-        '204':
+        "204":
           description: Book removed
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
       operationId: deleteBook
   /members:
     get:
       tags:
-      - Members
-      summary: List members (librarians only)
+        - members
+      summary: List members (staff only)
       parameters:
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/Limit'
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
       responses:
-        '200':
+        "200":
           description: A page of members
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MemberList'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/MemberList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
       operationId: listMembers
     post:
       tags:
-      - Members
+        - members
       summary: Register a member
       security: []
       requestBody:
@@ -257,624 +231,406 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MemberInput'
+              $ref: "#/components/schemas/MemberInput"
       responses:
-        '201':
+        "201":
           description: Member registered
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Member'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/Member"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
       operationId: registerMember
-  /members/{memberId}:
-    parameters:
-    - $ref: '#/components/parameters/MemberId'
-    get:
-      tags:
-      - Members
-      summary: Get one member (the member themselves or a librarian)
-      responses:
-        '200':
-          description: The member
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Member'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: getMember
-    patch:
-      tags:
-      - Members
-      summary: Update member details
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MemberPatch'
-      responses:
-        '200':
-          description: Member updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Member'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: updateMember
-  /members/{memberId}/deactivate:
-    post:
-      tags:
-      - Members
-      summary: Deactivate a member (librarians only)
-      parameters:
-      - $ref: '#/components/parameters/MemberId'
-      responses:
-        '200':
-          description: Member deactivated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Member'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: deactivateMember
   /loans:
     get:
       tags:
-      - Loans
+        - Loans
       summary: List loans (members see only their own)
       parameters:
-      - name: memberId
-        in: query
-        schema:
-          type: integer
-      - name: status
-        in: query
-        schema:
-          $ref: '#/components/schemas/LoanStatus'
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/Limit'
+        - name: member_id
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/LoanStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
       responses:
-        '200':
+        "200":
           description: A page of loans
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoanList'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/LoanList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
       operationId: listLoans
     post:
       tags:
-      - Loans
+        - Loans
       summary: Borrow a book
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LoanInput'
+              $ref: "#/components/schemas/LoanInput"
       responses:
-        '201':
+        "201":
           description: Loan created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Loan'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
+                $ref: "#/components/schemas/Loan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
           description: No copies available, or the member is blocked by unpaid fines
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Error"
       operationId: borrowBook
   /loans/{loanId}:
     get:
       tags:
-      - Loans
+        - Loans
       summary: Get one loan
       parameters:
-      - $ref: '#/components/parameters/LoanId'
+        - $ref: "#/components/parameters/LoanId"
       responses:
-        '200':
+        "200":
           description: The loan
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Loan'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Loan"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: getLoan
   /loans/{loanId}/return:
     post:
       tags:
-      - Loans
+        - Loans
       summary: Return a book
       parameters:
-      - $ref: '#/components/parameters/LoanId'
+        - $ref: "#/components/parameters/LoanId"
       responses:
-        '200':
+        "200":
           description: Loan closed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Loan'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Loan"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
       operationId: returnLoan
   /loans/{loanId}/renew:
     post:
       tags:
-      - Loans
+        - Loans
       summary: Renew a loan (extends the due date)
       parameters:
-      - $ref: '#/components/parameters/LoanId'
+        - $ref: "#/components/parameters/LoanId"
       responses:
-        '200':
+        "200":
           description: Loan renewed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Loan'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
+                $ref: "#/components/schemas/Loan"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
           description: Renewal limit reached, or the book is reserved by someone else
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Error"
       operationId: renewLoan
   /reservations:
     get:
       tags:
-      - Reservations
+        - Reservations
       summary: List reservations
       parameters:
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/Limit'
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
       responses:
-        '200':
+        "200":
           description: A page of reservations
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReservationList'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/ReservationList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
       operationId: listReservations
     post:
       tags:
-      - Reservations
+        - Reservations
       summary: Reserve a book
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ReservationInput'
+              $ref: "#/components/schemas/ReservationInput"
       responses:
-        '201':
+        "201":
           description: Reservation created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Reservation'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Reservation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
       operationId: createReservation
-  /reservations/{reservationId}:
-    parameters:
-    - name: reservationId
-      in: path
-      required: true
-      schema:
-        type: integer
-    get:
-      tags:
-      - Reservations
-      summary: Get one reservation
-      responses:
-        '200':
-          description: The reservation
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Reservation'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: getReservation
-    delete:
-      tags:
-      - Reservations
-      summary: Cancel a reservation
-      responses:
-        '204':
-          description: Reservation cancelled
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: cancelReservation
   /fines:
     get:
       tags:
-      - Fines
+        - Fines
       summary: List fines (members see only their own)
       parameters:
-      - name: status
-        in: query
-        schema:
-          $ref: '#/components/schemas/FineStatus'
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/FineStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
       responses:
-        '200':
+        "200":
           description: A page of fines
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FineList'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/FineList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
       operationId: listFines
   /fines/{fineId}:
     get:
       tags:
-      - Fines
+        - Fines
       summary: Get one fine
       parameters:
-      - $ref: '#/components/parameters/FineId'
+        - $ref: "#/components/parameters/FineId"
       responses:
-        '200':
+        "200":
           description: The fine
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Fine'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Fine"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: getFine
-  /fines/calculate:
-    post:
-      tags:
-      - Fines
-      summary: Calculate the fine for a loan
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - loanId
-              properties:
-                loanId:
-                  type: integer
-                  example: 1
-      responses:
-        '200':
-          description: Calculated fine (0 if the loan is not overdue)
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  loanId:
-                    type: integer
-                  daysOverdue:
-                    type: integer
-                    example: 3
-                  amount:
-                    type: number
-                    format: double
-                    example: 30.0
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: calculateFine
-  /fines/{fineId}/pay:
-    post:
-      tags:
-      - Fines
-      summary: Pay a fine
-      parameters:
-      - $ref: '#/components/parameters/FineId'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                mpesaReceipt:
-                  type: string
-                  example: QJK1ABC234
-      responses:
-        '200':
-          description: Fine marked as paid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Fine'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: payFine
-  /categories:
+  /ai/search:
     get:
       tags:
-      - Categories
-      summary: List categories
-      security: []
+        - AI
+      summary: Natural-language book search
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            example: books about learning python for beginners
       responses:
-        '200':
-          description: All categories
+        "200":
+          description: Matching books
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Category'
-      operationId: listCategories
+                  $ref: "#/components/schemas/Book"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+      operationId: searchBooks
+  /ai/forecast/demand:
+    get:
+      tags:
+        - AI
+      summary: Forecast demand for books
+      operationId: forecastBookDemand
+      description: Returns an estimated demand ranking. Predictions are advisory and must not change inventory
+        automatically.
+      parameters:
+        - name: category_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: forecast_days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        "200":
+          description: Demand forecast
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DemandForecast"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /ai/categorize:
     post:
       tags:
-      - Categories
-      summary: Create a category
+        - AI
+      summary: Suggest categories for a book
+      operationId: suggestBookCategories
+      description: Suggests categories from supplied book details. A suggestion is not applied until an authorized
+        user confirms it.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CategoryInput'
+              $ref: "#/components/schemas/CategorizeRequest"
       responses:
-        '201':
-          description: Category created
+        "200":
+          description: Category suggestions
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Category'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: createCategory
-  /categories/{categoryId}:
-    get:
-      tags:
-      - Categories
-      summary: Get one category
-      security: []
-      parameters:
-      - name: categoryId
-        in: path
-        required: true
-        schema:
-          type: integer
-      responses:
-        '200':
-          description: The category
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Category'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      operationId: getCategory
-  /authors:
-    get:
-      tags:
-      - Authors
-      summary: List authors
-      security: []
-      parameters:
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          description: A page of authors
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthorList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-      operationId: listAuthors
+                $ref: "#/components/schemas/CategorizeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /ai/chat:
     post:
       tags:
-      - Authors
-      summary: Create an author
+        - AI
+      summary: Ask the library support assistant
+      operationId: chatWithLibraryAssistant
+      description: Answers a member question using approved library information. The response is advisory; account
+        and payment actions require the corresponding API operation.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AuthorInput'
+              $ref: "#/components/schemas/ChatRequest"
       responses:
-        '201':
-          description: Author created
+        "200":
+          description: Assistant response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Author'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: createAuthor
-  /authors/{authorId}:
+                $ref: "#/components/schemas/ChatResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /integrations/external/isbn/{isbn}:
     get:
       tags:
-      - Authors
-      summary: Get one author
-      security: []
-      parameters:
-      - name: authorId
-        in: path
-        required: true
-        schema:
-          type: integer
-      responses:
-        '200':
-          description: The author
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Author'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      operationId: getAuthor
-  /notifications:
-    get:
-      tags:
-      - Notifications
-      summary: List notifications (members see only their own)
-      parameters:
-      - $ref: '#/components/parameters/Page'
-      - $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          description: A page of notifications
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationList'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: listNotifications
-    post:
-      tags:
-      - Notifications
-      summary: Send a notification (librarians only)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NotificationInput'
-      responses:
-        '201':
-          description: Notification queued
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Notification'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-      operationId: sendNotification
-  /external/isbn/{isbn}:
-    get:
-      tags:
-      - External
+        - External
       summary: Look up book details by ISBN (auto-fill)
       parameters:
-      - name: isbn
-        in: path
-        required: true
-        schema:
-          type: string
-          example: '9780000000001'
+        - name: isbn
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "9780000000001"
       responses:
-        '200':
+        "200":
           description: Book details found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BookInput'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/BookInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: lookupBookByIsbn
-  /external/students/verify:
+  /integrations/external/students/verify:
     get:
       tags:
-      - External
+        - External
       summary: Check with the student registry that a student is enrolled
       security: []
       parameters:
-      - name: regNo
-        in: query
-        required: true
-        schema:
-          type: string
-          example: CS/0001/2022
-        description: Student registration number. Query clients must URL-encode reserved characters such
-          as slash (%2F).
+        - name: reg_no
+          in: query
+          required: true
+          schema:
+            type: string
+            example: CS/0001/2022
+          description: Student registration number. Query clients must URL-encode reserved characters such as slash (%2F).
       responses:
-        '200':
+        "200":
           description: Verification result
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  regNo:
+                  reg_no:
                     type: string
                   enrolled:
                     type: boolean
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: verifyStudentEnrollment
-  /payments/mpesa/initiate:
+  /integrations/payments/mpesa/initiate:
     post:
       tags:
-      - External
+        - External
       summary: Start an M-Pesa payment for a fine
       requestBody:
         required: true
@@ -883,234 +639,237 @@ paths:
             schema:
               type: object
               required:
-              - fineId
-              - phone
+                - fine_id
+                - phone
               properties:
-                fineId:
+                fine_id:
                   type: integer
                 phone:
                   type: string
-                  example: '254700000000'
+                  example: "254700000000"
       responses:
-        '202':
+        "202":
           description: Payment request sent to the member's phone
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  checkoutRequestId:
+                  checkout_request_id:
                     type: string
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
       operationId: initiateMpesaPayment
-  /ai/recommendations/{memberId}:
+  /ai/recommendations/{member_id}:
     get:
       tags:
-      - AI
+        - AI
       summary: Recommend books based on borrowing history
       parameters:
-      - $ref: '#/components/parameters/MemberId'
+        - $ref: "#/components/parameters/MemberId"
       responses:
-        '200':
+        "200":
           description: Recommended books
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Book'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                  $ref: "#/components/schemas/Book"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
       operationId: getBookRecommendations
-  /ai/search:
+  /members/{member_id}:
+    parameters:
+      - $ref: "#/components/parameters/MemberId"
     get:
       tags:
-      - AI
-      summary: Natural-language book search
+        - members
+      summary: Get one member (the member themselves or a staff)
+      responses:
+        "200":
+          description: The member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      operationId: getMember
+    patch:
+      tags:
+        - members
+      summary: Update member details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberPatch"
+      responses:
+        "200":
+          description: Member updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      operationId: updateMember
+  /members/{member_id}/deactivate:
+    post:
+      tags:
+        - members
+      summary: Deactivate a member (staff only)
       parameters:
-      - name: q
-        in: query
+        - $ref: "#/components/parameters/MemberId"
+      responses:
+        "200":
+          description: Member deactivated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      operationId: deactivateMember
+  /reservations/{reservation_id}:
+    parameters:
+      - name: reservation_id
+        in: path
         required: true
         schema:
-          type: string
-          example: books about learning python for beginners
-      responses:
-        '200':
-          description: Matching books
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Book'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-      operationId: searchBooks
-  /notifications/email:
-    post:
-      tags:
-      - Notifications
-      summary: Queue an email notification
-      description: Queues an email to a registered member. Delivery is asynchronous; a 202 response means
-        accepted for processing.
-      operationId: sendEmailNotification
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailNotificationInput'
-      responses:
-        '202':
-          description: Notification queued
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Notification'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /notifications/sms:
-    post:
-      tags:
-      - Notifications
-      summary: Queue an SMS notification
-      description: Queues an SMS to a registered member. Delivery is asynchronous; a 202 response means
-        accepted for processing.
-      operationId: sendSmsNotification
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SmsNotificationInput'
-      responses:
-        '202':
-          description: Notification queued
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Notification'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /ai/forecast/demand:
+          type: integer
     get:
       tags:
-      - AI
-      summary: Forecast demand for books
-      operationId: forecastBookDemand
-      description: Returns an estimated demand ranking. Predictions are advisory and must not change inventory
-        automatically.
+        - Reservations
+      summary: Get one reservation
+      responses:
+        "200":
+          description: The reservation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      operationId: getReservation
+    delete:
+      tags:
+        - Reservations
+      summary: Cancel a reservation
+      responses:
+        "204":
+          description: Reservation cancelled
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      operationId: cancelReservation
+  /health/ready:
+    get:
+      tags:
+        - System
+      summary: Check application and database readiness
+      description: Returns readiness status and a 503 response when the database is unavailable.
+      operationId: checkReadiness
+      security: []
+      responses:
+        "200":
+          description: Application and database are ready
+        "503":
+          description: A required service is unavailable
+  /fines/balance:
+    get:
+      tags:
+        - Fines
+      summary: Get a member fine balance
+      description: Returns the outstanding fine balance using the authenticated identity; the staff balance scope is
+        not explicit in the controller contract.
+      responses:
+        "200":
+          description: Fine balance retrieved
+        "401":
+          description: Authentication required
+        "403":
+          description: Not permitted
+  /integrations/payments/mpesa/callback/{callbackToken}:
+    post:
+      tags:
+        - External
+      summary: Receive an M-Pesa payment callback
+      description: Public Daraja callback endpoint protected by the callback token in the URL. The provider callback
+        payload retains its provider-defined field names.
+      operationId: receiveMpesaCallback
+      security: []
       parameters:
-      - name: categoryId
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-      - name: horizonDays
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 365
-          default: 30
-      responses:
-        '200':
-          description: Demand forecast
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DemandForecast'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /ai/categorize:
-    post:
-      tags:
-      - AI
-      summary: Suggest categories for a book
-      operationId: suggestBookCategories
-      description: Suggests categories from supplied book details. A suggestion is not applied until an
-        authorized user confirms it.
+        - name: callbackToken
+          in: path
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CategorizeRequest'
+              type: object
       responses:
-        '200':
-          description: Category suggestions
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CategorizeResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /ai/chat:
-    post:
+        "200":
+          description: Callback acknowledged
+        "400":
+          description: Invalid callback
+        "403":
+          description: Invalid callback token
+  /integrations/payments/mpesa/status/{checkout_request_id}:
+    get:
       tags:
-      - AI
-      summary: Ask the library support assistant
-      operationId: chatWithLibraryAssistant
-      description: Answers a member question using approved library information. The response is advisory;
-        account and payment actions require the corresponding API operation.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChatRequest'
+        - External
+      summary: Get M-Pesa payment status
+      description: Returns the recorded payment status for a checkout request. Students are restricted to their own
+        payments; staff can access payments according to the payment service.
+      operationId: getMpesaPaymentStatus
+      parameters:
+        - name: checkout_request_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: refresh
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
-        '200':
-          description: Assistant response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ChatResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+        "200":
+          description: Payment status retrieved
+        "401":
+          description: Authentication required
+        "403":
+          description: Not permitted
+        "404":
+          description: Payment not found
 components:
   securitySchemes:
     bearerAuth:
@@ -1140,7 +899,7 @@ components:
       schema:
         type: integer
     MemberId:
-      name: memberId
+      name: member_id
       in: path
       required: true
       schema:
@@ -1163,43 +922,43 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     Unauthorized:
       description: Missing or invalid token
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     Forbidden:
       description: You are not allowed to do this
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     NotFound:
       description: The resource does not exist
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     Conflict:
       description: The request conflicts with the current state (for example a duplicate)
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     ServiceUnavailable:
       description: The service or a required dependency is temporarily unavailable
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
   schemas:
     LoginRequest:
       type: object
       required:
-      - email
-      - password
+        - email
+        - password
       properties:
         email:
           type: string
@@ -1211,22 +970,29 @@ components:
     LoginResponse:
       type: object
       properties:
-        token:
+        success:
+          type: boolean
+          example: true
+        message:
           type: string
-          description: JWT to send as Authorization Bearer token
-        memberId:
-          type: integer
-          example: 1
-        role:
-          type: string
-          enum:
-          - member
-          - librarian
+        data:
+          type: object
+          properties:
+            token:
+              type: string
+            member_id:
+              type: integer
+              example: 1
+            role:
+              type: string
+              enum:
+                - student
+                - staff
     Error:
       type: object
       required:
-      - code
-      - message
+        - code
+        - message
       properties:
         code:
           type: string
@@ -1249,28 +1015,28 @@ components:
     LoanStatus:
       type: string
       enum:
-      - active
-      - returned
-      - overdue
+        - active
+        - returned
+        - overdue
     FineStatus:
       type: string
       enum:
-      - unpaid
-      - paid
+        - unpaid
+        - paid
     MemberType:
       type: string
       enum:
-      - student
-      - staff
+        - student
+        - staff
     BookInput:
       type: object
       required:
-      - title
+        - title
       properties:
         isbn:
           type: string
           maxLength: 20
-          example: '9780000000001'
+          example: "9780000000001"
         title:
           type: string
           maxLength: 255
@@ -1281,18 +1047,18 @@ components:
           type: string
           maxLength: 150
           example: Heinemann
-        publishedYear:
+        published_year:
           type: integer
           example: 1958
-        categoryId:
+        category_id:
           type: integer
           nullable: true
           example: 1
-        authorIds:
+        author_ids:
           type: array
           items:
             type: integer
-        totalCopies:
+        total_copies:
           type: integer
           minimum: 0
           default: 1
@@ -1305,48 +1071,48 @@ components:
           type: string
         publisher:
           type: string
-        publishedYear:
+        published_year:
           type: integer
-        categoryId:
+        category_id:
           type: integer
           nullable: true
-        totalCopies:
+        total_copies:
           type: integer
           minimum: 0
     Book:
       allOf:
-      - $ref: '#/components/schemas/BookInput'
-      - type: object
-        required:
-        - id
-        properties:
-          id:
-            type: integer
-            example: 1
-          availableCopies:
-            type: integer
-            example: 3
+        - $ref: "#/components/schemas/BookInput"
+        - type: object
+          required:
+            - id
+          properties:
+            id:
+              type: integer
+              example: 1
+            available_copies:
+              type: integer
+              example: 3
     BookList:
       type: object
       properties:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Book'
+            $ref: "#/components/schemas/Book"
         meta:
-          $ref: '#/components/schemas/PageMeta'
+          $ref: "#/components/schemas/PageMeta"
     MemberInput:
       type: object
       required:
-      - regNo
-      - fullName
-      - email
+        - reg_no
+        - full_name
+        - email
       properties:
-        regNo:
+        reg_no:
           type: string
           maxLength: 30
           example: CS/0001/2022
-        fullName:
+        full_name:
           type: string
           maxLength: 150
           example: Test Student
@@ -1355,9 +1121,9 @@ components:
           format: email
         phone:
           type: string
-          example: '0700000000'
-        memberType:
-          $ref: '#/components/schemas/MemberType'
+          example: "0700000000"
+        member_type:
+          $ref: "#/components/schemas/MemberType"
         password:
           type: string
           format: password
@@ -1365,7 +1131,7 @@ components:
     MemberPatch:
       type: object
       properties:
-        fullName:
+        full_name:
           type: string
         email:
           type: string
@@ -1375,26 +1141,26 @@ components:
     Member:
       type: object
       required:
-      - id
-      - regNo
-      - fullName
-      - email
+        - id
+        - reg_no
+        - full_name
+        - email
       properties:
         id:
           type: integer
           example: 1
-        regNo:
+        reg_no:
           type: string
-        fullName:
+        full_name:
           type: string
         email:
           type: string
           format: email
         phone:
           type: string
-        memberType:
-          $ref: '#/components/schemas/MemberType'
-        isActive:
+        member_type:
+          $ref: "#/components/schemas/MemberType"
+        is_active:
           type: boolean
           example: true
     MemberList:
@@ -1403,132 +1169,128 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Member'
+            $ref: "#/components/schemas/Member"
         meta:
-          $ref: '#/components/schemas/PageMeta'
+          $ref: "#/components/schemas/PageMeta"
     LoanInput:
       type: object
       required:
-      - bookId
-      - memberId
+        - book_id
       properties:
-        bookId:
+        book_id:
           type: integer
-          example: 1
-        memberId:
-          type: integer
+          minimum: 1
           example: 1
     Loan:
       type: object
       required:
-      - id
-      - bookId
-      - memberId
-      - dueDate
-      - status
+        - id
+        - book_id
+        - member_id
+        - due_date
+        - status
       properties:
         id:
           type: integer
           example: 1
-        bookId:
+        book_id:
           type: integer
-        memberId:
+        member_id:
           type: integer
-        borrowedAt:
+        borrowed_at:
           type: string
           format: date-time
-        dueDate:
+        due_date:
           type: string
           format: date
-          example: '2026-11-01'
-        returnedAt:
+          example: 2026-11-01
+        returned_at:
           type: string
           format: date-time
           nullable: true
-        renewalCount:
+        renewal_count:
           type: integer
           example: 0
         status:
-          $ref: '#/components/schemas/LoanStatus'
+          $ref: "#/components/schemas/LoanStatus"
     LoanList:
       type: object
       properties:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Loan'
+            $ref: "#/components/schemas/Loan"
         meta:
-          $ref: '#/components/schemas/PageMeta'
+          $ref: "#/components/schemas/PageMeta"
     ReservationInput:
       type: object
       required:
-      - bookId
-      - memberId
+        - book_id
       properties:
-        bookId:
+        book_id:
           type: integer
-        memberId:
-          type: integer
+          minimum: 1
+          example: 1
     Reservation:
       type: object
       properties:
         id:
           type: integer
-        bookId:
+        book_id:
           type: integer
-        memberId:
+        member_id:
           type: integer
-        reservedAt:
+        reserved_at:
           type: string
           format: date-time
-        expiresAt:
+        expires_at:
           type: string
           format: date-time
           nullable: true
         status:
           type: string
           enum:
-          - waiting
-          - ready
-          - fulfilled
-          - cancelled
+            - waiting
+            - ready
+            - fulfilled
+            - cancelled
     ReservationList:
       type: object
       properties:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Reservation'
+            $ref: "#/components/schemas/Reservation"
         meta:
-          $ref: '#/components/schemas/PageMeta'
+          $ref: "#/components/schemas/PageMeta"
     Fine:
       type: object
       properties:
         id:
           type: integer
-        loanId:
+        loan_id:
           type: integer
-        memberId:
+        member_id:
           type: integer
         amount:
           type: number
           format: double
-          example: 30.0
+          example: 30
         reason:
           type: string
           enum:
-          - overdue
-          - damage
+            - overdue
+            - damage
         status:
-          $ref: '#/components/schemas/FineStatus'
-        issuedAt:
+          $ref: "#/components/schemas/FineStatus"
+        issued_at:
           type: string
           format: date-time
-        paidAt:
+        paid_at:
           type: string
           format: date-time
           nullable: true
-        mpesaReceipt:
+        mpesa_receipt:
           type: string
           nullable: true
     FineList:
@@ -1537,142 +1299,22 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Fine'
+            $ref: "#/components/schemas/Fine"
         meta:
-          $ref: '#/components/schemas/PageMeta'
-    CategoryInput:
-      type: object
-      required:
-      - name
-      properties:
-        name:
-          type: string
-          maxLength: 100
-          example: Fiction
-        description:
-          type: string
-    Category:
-      allOf:
-      - $ref: '#/components/schemas/CategoryInput'
-      - type: object
-        properties:
-          id:
-            type: integer
-            example: 1
-    AuthorInput:
-      type: object
-      required:
-      - name
-      properties:
-        name:
-          type: string
-          maxLength: 150
-          example: Chinua Achebe
-        bio:
-          type: string
-    Author:
-      allOf:
-      - $ref: '#/components/schemas/AuthorInput'
-      - type: object
-        properties:
-          id:
-            type: integer
-            example: 1
-    AuthorList:
-      type: object
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/Author'
-        meta:
-          $ref: '#/components/schemas/PageMeta'
-    NotificationInput:
-      type: object
-      required:
-      - memberId
-      - channel
-      - message
-      properties:
-        memberId:
-          type: integer
-        channel:
-          type: string
-          enum:
-          - email
-          - sms
-        subject:
-          type: string
-          maxLength: 200
-        message:
-          type: string
-    Notification:
-      allOf:
-      - $ref: '#/components/schemas/NotificationInput'
-      - type: object
-        properties:
-          id:
-            type: integer
-          status:
-            type: string
-            enum:
-            - pending
-            - sent
-            - failed
-          sentAt:
-            type: string
-            format: date-time
-            nullable: true
-    NotificationList:
-      type: object
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/Notification'
-        meta:
-          $ref: '#/components/schemas/PageMeta'
-    EmailNotificationInput:
-      type: object
-      required:
-      - memberId
-      - subject
-      - message
-      properties:
-        memberId:
-          type: integer
-          minimum: 1
-        subject:
-          type: string
-          maxLength: 200
-        message:
-          type: string
-          minLength: 1
-    SmsNotificationInput:
-      type: object
-      required:
-      - memberId
-      - message
-      properties:
-        memberId:
-          type: integer
-          minimum: 1
-        message:
-          type: string
-          minLength: 1
+          $ref: "#/components/schemas/PageMeta"
     DemandForecast:
       type: object
       required:
-      - bookId
-      - forecastPeriod
-      - estimatedLoans
+        - book_id
+        - forecast_period
+        - estimated_loans
       properties:
-        bookId:
+        book_id:
           type: integer
-        forecastPeriod:
+        forecast_period:
           type: string
           format: date
-        estimatedLoans:
+        estimated_loans:
           type: number
           format: float
           minimum: 0
@@ -1684,7 +1326,7 @@ components:
     CategorizeRequest:
       type: object
       required:
-      - title
+        - title
       properties:
         title:
           type: string
@@ -1694,56 +1336,80 @@ components:
           type: string
         publisher:
           type: string
-        authorNames:
+        author_names:
+          type: array
+          items:
+            type: string
+    CategorizeResponse:
+      type: object
+      required:
+        - suggestions
+      properties:
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategorySuggestion"
+    ChatRequest:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        conversation_id:
+          type: string
+          maxLength: 100
+    ChatResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+        conversation_id:
+          type: string
+        sources:
           type: array
           items:
             type: string
     CategorySuggestion:
       type: object
       required:
-      - categoryId
-      - confidence
+        - category_id
+        - category_name
+        - confidence
+        - reason
       properties:
-        categoryId:
+        category_id:
           type: integer
-        name:
+        category_name:
           type: string
         confidence:
           type: number
           format: float
+          nullable: true
           minimum: 0
           maximum: 1
-    CategorizeResponse:
-      type: object
-      required:
-      - suggestions
-      properties:
-        suggestions:
-          type: array
-          items:
-            $ref: '#/components/schemas/CategorySuggestion'
-    ChatRequest:
-      type: object
-      required:
-      - message
-      properties:
-        message:
+        reason:
           type: string
-          minLength: 1
-          maxLength: 4000
-        conversationId:
-          type: string
-          maxLength: 100
-    ChatResponse:
-      type: object
-      required:
-      - message
-      properties:
-        message:
-          type: string
-        conversationId:
-          type: string
-        sources:
-          type: array
-          items:
-            type: string
+tags:
+  - name: Books
+    description: Search, retrieve, create, update, and remove library books.
+  - name: members
+    description: Register and manage library member profiles.
+  - name: Loans
+    description: Borrow, return, renew, and review book loans.
+  - name: Reservations
+    description: Reserve books and manage reservation status.
+  - name: Fines
+    description: Review library fines and balances.
+  - name: External
+    description: Operations that connect to external registries and payment services.
+  - name: AI
+    description: AI-assisted library services.
+  - name: Auth
+    description: Authentication operations.
+  - name: System
+    description: Health and readiness operations.

@@ -1,15 +1,9 @@
 const ApiError = require('../utils/ApiError');
+const environment = require('../config/environment');
 const repo = require('../repositories/loans.repository');
 
-const LOAN_PERIOD_DAYS = Math.max(
-  1,
-  Number.parseInt(process.env.LOAN_PERIOD_DAYS || '14', 10)
-);
-
-const MAX_LOAN_RENEWALS = Math.max(
-  0,
-  Number.parseInt(process.env.MAX_LOAN_RENEWALS || '2', 10)
-);
+const LOAN_PERIOD_DAYS = environment.loans.periodDays;
+const MAX_LOAN_RENEWALS = environment.loans.maxRenewals;
 
 const makeDueDate = (days) => {
   const date = new Date();

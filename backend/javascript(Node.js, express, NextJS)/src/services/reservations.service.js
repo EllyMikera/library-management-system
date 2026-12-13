@@ -50,6 +50,19 @@ async function getReservation(currentUser, reservationId) {
 
 // POST /reservations
 async function createReservation(currentUser, { book_id: bookId }) {
+  // Reservations follow the same eligibility rules as borrowing: the member
+  // must exist, be active, and have no unpaid fines.
+  const eligibility = await reservationsRepository.findMemberEligibility(currentUser.id);
+  if (!eligibility) {
+    throw new ApiError(404, 'Member not found');
+  }
+  if (!eligibility.is_active) {
+    throw new ApiError(403, 'Inactive members cannot place reservations');
+  }
+  if (eligibility.unpaid_fines > 0) {
+    throw new ApiError(403, 'Members with unpaid fines cannot place reservations');
+  }
+
   const book = await reservationsRepository.findBookAvailability(bookId);
   if (!book) {
     throw new ApiError(404, 'Book not found');
@@ -65,8 +78,7 @@ async function createReservation(currentUser, { book_id: bookId }) {
     throw new ApiError(409, 'You already have an active reservation for this book');
   }
 
-  const newId = await reservationsRepository.create({ bookId, memberId: currentUser.id });
-  return reservationsRepository.findById(newId);
+  return reservationsRepository.create({ bookId, memberId: currentUser.id });
 }
 
 // DELETE /reservations/{reservation_id}

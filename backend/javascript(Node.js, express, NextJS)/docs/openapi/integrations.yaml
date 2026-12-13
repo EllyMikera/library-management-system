@@ -4,8 +4,8 @@ info:
   version: 1.2.0
   description: Student enrollment verification, ISBN metadata lookup, and M-Pesa (Safaricom Daraja) fine payments.
 servers:
-- url: http://localhost:3000/v1
-  description: Local development server
+- url: http://localhost:3000/v1/integrations
+  description: Local development server (integrations router mounted under /v1/integrations)
 tags:
 - name: External
   description: Operations that connect to external registries and services.
@@ -21,7 +21,7 @@ paths:
       operationId: verifyStudentEnrollment
       security: []
       parameters:
-      - name: regNo
+      - name: reg_no
         in: query
         required: true
         description: Student or staff registration number. Clients must URL-encode reserved characters such as slash (%2F).
@@ -47,7 +47,7 @@ paths:
       tags:
       - External
       summary: Look up book details by ISBN (auto-fill)
-      description: Checks the local books table first and, if the ISBN is already catalogued, returns that record with inCatalogue true and its bookId. Otherwise fetches details from Open Library. Hyphens and spaces are removed and the ISBN checksum is validated before the external lookup. Restricted to librarians and admins. The result is a suggestion for the Books module to prefill a BookInput and is not saved here.
+      description: Checks the local books table first and, if the ISBN is already catalogued, returns that record with in_catalogue true and its book_id. Otherwise fetches details from Open Library. Hyphens and spaces are removed and the ISBN checksum is validated before the external lookup. Requires the staff role. The result is a suggestion for the Books module to prefill a BookInput and is not saved here.
       operationId: lookupBookByIsbn
       parameters:
       - name: isbn
@@ -82,7 +82,7 @@ paths:
       tags:
       - External
       summary: Start an M-Pesa payment for a fine
-      description: Sends an STK Push prompt to pay one unpaid fine. The amount is the fine's amount rounded up to whole KES and is never accepted from the client, so partial payments are not supported. Shortcode, passkey, timestamp, password, callback URL and the transaction description are server configuration. The Daraja account reference is built from the fine id. If phone is omitted, the member's stored phone number is used. Members may pay only their own fines. A payment row is recorded as pending before Daraja is called.
+      description: Sends an STK Push prompt to pay one unpaid fine. The amount is the fine's amount rounded up to whole KES and is never accepted from the client, so partial payments are not supported. Shortcode, passkey, timestamp, password, callback URL and the transaction description are server configuration. The Daraja account reference is built from the fine id. If phone is omitted, the member's stored phone number is used. Students may pay only their own fines; staff may initiate payments for any member. A payment row is recorded as pending before Daraja is called.
       operationId: initiateMpesaPayment
       parameters:
       - name: Idempotency-Key
@@ -99,7 +99,7 @@ paths:
             schema:
               $ref: '#/components/schemas/MpesaInitiateInput'
             example:
-              fineId: 12
+              fine_id: 12
               phone: '254700000101'
       responses:
         '202':
@@ -185,15 +185,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /payments/mpesa/status/{checkoutRequestId}:
+  /payments/mpesa/status/{checkout_request_id}:
     get:
       tags:
       - External
       summary: Get the status of an M-Pesa payment
-      description: Returns the payment status recorded by the library server. Members see only their own payments, librarians and admins see all. With refresh=true and a pending payment, the server queries Daraja (STK Push Query) to reconcile a lost or delayed callback. The query does not return the receipt number, so mpesaReceipt stays null until the real callback arrives.
+      description: Returns the payment status recorded by the library server. Students see only their own payments; staff see all. With refresh=true and a pending payment, the server queries Daraja (STK Push Query) to reconcile a lost or delayed callback. The query does not return the receipt number, so mpesa_receipt stays null until the real callback arrives.
       operationId: getMpesaPaymentStatus
       parameters:
-      - name: checkoutRequestId
+      - name: checkout_request_id
         in: path
         required: true
         description: CheckoutRequestID returned when the payment was initiated
@@ -245,7 +245,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: You are not allowed to do this (insufficient role, another member's fine or payment, or an invalid callback token)
+      description: You are not allowed to do this (insufficient role, another student's fine or payment, or an invalid callback token)
       content:
         application/json:
           schema:
@@ -301,44 +301,44 @@ components:
     StudentVerification:
       type: object
       required:
-      - regNo
+      - reg_no
       - enrolled
-      - fullName
-      - memberType
-      - enrollmentStatus
-      - isEligibleToBorrow
+      - full_name
+      - member_type
+      - enrollment_status
+      - is_eligible_to_borrow
       properties:
-        regNo:
+        reg_no:
           type: string
           example: KU/ST/2024/001
         enrolled:
           type: boolean
           description: True when the member account is active
           example: true
-        fullName:
+        full_name:
           type: string
           example: Amina Njeri Wambui
-        memberType:
+        member_type:
           type: string
           enum:
           - student
           - staff
           nullable: true
           example: student
-        enrollmentStatus:
+        enrollment_status:
           type: string
           enum:
           - active
           - inactive
           example: active
-        isEligibleToBorrow:
+        is_eligible_to_borrow:
           type: boolean
           description: True only if the member is active and has no unpaid fines
           example: true
-        ineligibilityReason:
+        ineligibility_reason:
           type: string
           nullable: true
-          description: Set when isEligibleToBorrow is false
+          description: Set when is_eligible_to_borrow is false
           example: null
     IsbnBookMetadata:
       type: object
@@ -362,48 +362,48 @@ components:
           nullable: true
           maxLength: 150
           example: Pearson
-        publishedYear:
+        published_year:
           type: integer
           nullable: true
           example: 2020
-        pageCount:
+        page_count:
           type: integer
           nullable: true
           example: 464
-        authorNames:
+        author_names:
           type: array
-          description: Author names. The Books module maps them to authorIds.
+          description: Author names. The Books module maps them to author_ids.
           items:
             type: string
           example:
           - Stuart Russell
           - Peter Norvig
-        coverUrl:
+        cover_url:
           type: string
           format: uri
           nullable: true
           example: https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg
-        sourceProvider:
+        source_provider:
           type: string
           enum:
           - LocalCatalogue
           - OpenLibrary
           example: LocalCatalogue
-        inCatalogue:
+        in_catalogue:
           type: boolean
           description: True when the ISBN already exists in the books table
           example: true
-        bookId:
+        book_id:
           type: integer
           nullable: true
-          description: Id of the existing book when inCatalogue is true
+          description: Id of the existing book when in_catalogue is true
           example: 1
     MpesaInitiateInput:
       type: object
       required:
-      - fineId
+      - fine_id
       properties:
-        fineId:
+        fine_id:
           type: integer
           minimum: 1
           example: 12
@@ -415,15 +415,15 @@ components:
     MpesaInitiateResponse:
       type: object
       required:
-      - checkoutRequestId
+      - checkout_request_id
       properties:
-        checkoutRequestId:
+        checkout_request_id:
           type: string
           example: ws_CO_191220191020363925
-        merchantRequestId:
+        merchant_request_id:
           type: string
           example: 29115-34620561-1
-        fineId:
+        fine_id:
           type: integer
           example: 12
         amount:
@@ -435,7 +435,7 @@ components:
           enum:
           - pending
           example: pending
-        customerMessage:
+        customer_message:
           type: string
           example: Success. Request accepted for processing
     MpesaCallbackPayload:
@@ -499,15 +499,15 @@ components:
     MpesaPaymentStatus:
       type: object
       required:
-      - checkoutRequestId
-      - fineId
+      - checkout_request_id
+      - fine_id
       - status
       - amount
       properties:
-        checkoutRequestId:
+        checkout_request_id:
           type: string
           example: ws_CO_191220191020363925
-        fineId:
+        fine_id:
           type: integer
           example: 12
         amount:
@@ -523,21 +523,21 @@ components:
           - cancelled
           - timeout
           example: paid
-        mpesaReceipt:
+        mpesa_receipt:
           type: string
           nullable: true
           example: QJK1ABC234
-        resultCode:
+        result_code:
           type: integer
           nullable: true
           example: 0
-        resultDesc:
+        result_desc:
           type: string
           nullable: true
-        initiatedAt:
+        initiated_at:
           type: string
           format: date-time
-        completedAt:
+        completed_at:
           type: string
           format: date-time
           nullable: true

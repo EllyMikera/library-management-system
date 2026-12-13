@@ -62,6 +62,7 @@ describe('authenticate middleware', () => {
       signedToken({ member_id: 7, role: 'student' }, { expiresIn: -1 }),
       signedToken({ member_id: 7, role: 'student' }, { algorithm: 'HS384' }),
       tokenWithoutExpiry,
+      // Retired role included only to verify that authentication fails closed.
       signedToken({ member_id: 7, role: 'librarian' }),
       signedToken({ member_id: '7', role: 'student' }),
       signedToken({ member_id: 7, role: 'student' }, { subject: '8' }),

@@ -2,6 +2,7 @@
 // books(id, isbn, title, description, publisher, published_year, category_id, total_copies)
 // book_authors(book_id, author_id); loans(book_id, returned_at NULL = active)
 const pool = require('../config/database');
+const withTransaction = require('../utils/with-transaction');
 
 const SORTABLE = ['id', 'title', 'published_year', 'publisher', 'isbn'];
 
@@ -78,6 +79,12 @@ async function countAllLoans(bookId) {
   return n;
 }
 
+async function countReservations(bookId) {
+  const [[{ n }]] = await pool.query(
+    'SELECT COUNT(*) AS n FROM reservations WHERE book_id = ?', [bookId]);
+  return n;
+}
+
 async function setAuthors(conn, bookId, authorIds) {
   await conn.query('DELETE FROM book_authors WHERE book_id = ?', [bookId]);
   if (authorIds && authorIds.length) {
@@ -86,23 +93,8 @@ async function setAuthors(conn, bookId, authorIds) {
   }
 }
 
-async function withTransaction(fn) {
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const result = await fn(conn);
-    await conn.commit();
-    return result;
-  } catch (e) {
-    await conn.rollback();
-    throw e;
-  } finally {
-    conn.release();
-  }
-}
-
 async function create(input) {
-  const id = await withTransaction(async (conn) => {
+  const id = await withTransaction(pool, async (conn) => {
     const [r] = await conn.query(
       `INSERT INTO books (isbn, title, description, publisher, published_year, category_id, total_copies)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -110,25 +102,25 @@ async function create(input) {
        input.published_year ?? null, input.category_id ?? null, input.total_copies]);
     await setAuthors(conn, r.insertId, input.author_ids);
     return r.insertId;
-  });
+  }, 'Book creation');
   return findById(id);
 }
 
 async function replace(id, input) {
-  await withTransaction(async (conn) => {
+  await withTransaction(pool, async (conn) => {
     await conn.query(
       `UPDATE books SET isbn=?, title=?, description=?, publisher=?, published_year=?,
          category_id=?, total_copies=? WHERE id=?`,
       [input.isbn ?? null, input.title, input.description ?? null, input.publisher ?? null,
        input.published_year ?? null, input.category_id ?? null, input.total_copies, id]);
     await setAuthors(conn, id, input.author_ids || []);
-  });
+  }, 'Book replacement');
   return findById(id);
 }
 
 async function update(id, patch) {
   const { author_ids, ...columns } = patch;
-  await withTransaction(async (conn) => {
+  await withTransaction(pool, async (conn) => {
     const keys = Object.keys(columns);
     if (keys.length) {
       // safe only because Joi's bookPatch whitelists the keys
@@ -136,7 +128,7 @@ async function update(id, patch) {
         [...keys.map((k) => columns[k]), id]);
     }
     if (author_ids) await setAuthors(conn, id, author_ids);
-  });
+  }, 'Book update');
   return findById(id);
 }
 
@@ -146,5 +138,5 @@ async function remove(id) {
 
 module.exports = {
   list, findById, findByIsbn, categoryExists, countMissingAuthors,
-  countActiveLoans, countAllLoans, create, replace, update, remove,
+  countActiveLoans, countAllLoans, countReservations, create, replace, update, remove,
 };

@@ -11,7 +11,7 @@ const integrationsService = require('../services/integrations.service');
 // Bodies come from req.body, which the shared validate.middleware replaces with the cleaned value.
 
 exports.verifyStudentEnrollment = asyncHandler(async (req, res) => {
-  const result = await integrationsService.verifyStudentEnrollment(req.validated.query.regNo);
+  const result = await integrationsService.verifyStudentEnrollment(req.validated.query.reg_no);
   res.status(200).json(ApiResponse.success(result, 'Student verification completed successfully'));
 });
 
@@ -37,7 +37,7 @@ exports.receiveMpesaCallback = asyncHandler(async (req, res) => {
 
 exports.getMpesaPaymentStatus = asyncHandler(async (req, res) => {
   const result = await integrationsService.getMpesaPaymentStatus(
-    req.validated.params.checkoutRequestId,
+    req.validated.params.checkout_request_id,
     req.validated.query.refresh,
     req.user
   );

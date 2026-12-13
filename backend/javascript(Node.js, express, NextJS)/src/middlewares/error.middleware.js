@@ -10,7 +10,9 @@ const ERROR_CODES = {
   422: 'VALIDATION_FAILED',
   429: 'TOO_MANY_REQUESTS',
   500: 'INTERNAL_SERVER_ERROR',
+  502: 'BAD_GATEWAY',
   503: 'SERVICE_UNAVAILABLE',
+  504: 'GATEWAY_TIMEOUT',
 };
 
 function isValidStatusCode(statusCode) {

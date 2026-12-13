@@ -1,6 +1,7 @@
 jest.mock('../../src/repositories/books.repository', () => ({
   list: jest.fn(), findById: jest.fn(), findByIsbn: jest.fn(), categoryExists: jest.fn(),
   countMissingAuthors: jest.fn(), countActiveLoans: jest.fn(), countAllLoans: jest.fn(),
+  countReservations: jest.fn(),
   create: jest.fn(), replace: jest.fn(), update: jest.fn(), remove: jest.fn(),
 }));
 
@@ -21,6 +22,20 @@ test('create rejects a duplicate ISBN with 409', async () => {
   await expect(service.create({ isbn: '111', title: 'T', total_copies: 1 }))
     .rejects.toMatchObject({ statusCode: 409 });
   expect(repo.create).not.toHaveBeenCalled();
+});
+
+test('create translates a database ISBN uniqueness race to 409', async () => {
+  repo.findByIsbn.mockResolvedValue(null);
+  repo.create.mockRejectedValue(Object.assign(
+    new Error("Duplicate entry '9780000000001' for key 'books.uq_books_isbn'"),
+    { code: 'ER_DUP_ENTRY' }
+  ));
+
+  await expect(service.create({ isbn: '9780000000001', title: 'T' }))
+    .rejects.toMatchObject({
+      statusCode: 409,
+      message: 'A book with this ISBN already exists',
+    });
 });
 
 test('create rejects an unknown category with 422', async () => {
@@ -59,9 +74,21 @@ test('remove refuses when the book has loan records (409)', async () => {
   expect(repo.remove).not.toHaveBeenCalled();
 });
 
-test('remove deletes a book with no loans', async () => {
+test('remove refuses when the book has reservation records (409)', async () => {
   repo.findById.mockResolvedValue(book);
   repo.countAllLoans.mockResolvedValue(0);
+  repo.countReservations.mockResolvedValue(1);
+  await expect(service.remove(1)).rejects.toMatchObject({
+    statusCode: 409,
+    message: 'Book has reservation records and cannot be removed',
+  });
+  expect(repo.remove).not.toHaveBeenCalled();
+});
+
+test('remove deletes a book with no loans or reservations', async () => {
+  repo.findById.mockResolvedValue(book);
+  repo.countAllLoans.mockResolvedValue(0);
+  repo.countReservations.mockResolvedValue(0);
   await service.remove(1);
   expect(repo.remove).toHaveBeenCalledWith(1);
 });

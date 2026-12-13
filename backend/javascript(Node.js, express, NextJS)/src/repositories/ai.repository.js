@@ -78,14 +78,22 @@ async function getBooks(filters = {}) {
   const whereClause = conditions.length
     ? `WHERE ${conditions.join(' AND ')}`
     : '';
+  // Availability must match the reservations and borrowing rules: an active
+  // loan consumes a copy, and an unexpired ready hold also reserves one.
+  // Correlated subqueries avoid multiplying rows when a book has both loans
+  // and holds, so the same copy is never counted twice.
+  const availableCopiesExpression = `b.total_copies
+    - (
+      SELECT COUNT(*) FROM loans l
+      WHERE l.book_id = b.id AND l.returned_at IS NULL
+    )
+    - (
+      SELECT COUNT(*) FROM reservations r
+      WHERE r.book_id = b.id AND r.status = 'ready'
+        AND r.expires_at > UTC_TIMESTAMP(3)
+    )`;
   const havingClause = availableOnly
-    ? `HAVING (
-        b.total_copies - COUNT(
-          DISTINCT CASE
-            WHEN l.returned_at IS NULL THEN l.id
-          END
-        )
-      ) > 0`
+    ? `HAVING (${availableCopiesExpression}) > 0`
     : '';
 
   const [rows] = await pool.execute(
@@ -100,18 +108,11 @@ async function getBooks(filters = {}) {
        c.name AS category,
        GROUP_CONCAT(DISTINCT a.name SEPARATOR ', ') AS authors,
        b.total_copies,
-       (
-         b.total_copies - COUNT(
-           DISTINCT CASE
-             WHEN l.returned_at IS NULL THEN l.id
-           END
-         )
-       ) AS available_copies
+       (${availableCopiesExpression}) AS available_copies
      FROM books b
      LEFT JOIN categories c ON c.id = b.category_id
      LEFT JOIN book_authors ba ON ba.book_id = b.id
      LEFT JOIN authors a ON a.id = ba.author_id
-     LEFT JOIN loans l ON l.book_id = b.id
      ${whereClause}
      GROUP BY
        b.id, b.isbn, b.title, b.description,
@@ -169,6 +170,12 @@ async function getBookCount(filters = {}) {
         FROM loans l
         WHERE l.book_id = b.id
           AND l.returned_at IS NULL
+      ) - (
+        SELECT COUNT(*)
+        FROM reservations r
+        WHERE r.book_id = b.id
+          AND r.status = 'ready'
+          AND r.expires_at > UTC_TIMESTAMP(3)
       )) > 0`
     );
   }

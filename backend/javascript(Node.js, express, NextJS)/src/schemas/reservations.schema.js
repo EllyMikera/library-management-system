@@ -3,7 +3,7 @@ const Joi = require('joi');
 // Joi validation rules for the reservations module (request body, URL params, query values).
 // Property names use snake_case, as required by the team standards.
 
-const RESERVATION_STATUSES = ['waiting', 'fulfilled', 'cancelled', 'expired'];
+const RESERVATION_STATUSES = ['waiting', 'ready', 'fulfilled', 'cancelled', 'expired'];
 
 // POST /reservations - the member comes from the JWT, so only the book is sent.
 const createReservationBody = Joi.object({

@@ -34,9 +34,9 @@ paths:
       description: >
         Generates personalized book recommendations using
         the member's borrowing history, interests, and available
-        book information. Members may access their own
-        recommendations. Authorized library staff may access
-        recommendations for other members.
+        book information. Students may access their own
+        recommendations. Staff may access recommendations for
+        other members.
       operationId: getBookRecommendations
 
       parameters:
@@ -195,8 +195,9 @@ paths:
         Analyzes historical borrowing activity to estimate
         future book demand. Forecasts can be generated for
         the entire library or a specific category.
-        Forecast values are estimates and should support,
-        not replace, library management decisions.
+        Requires the staff role. Forecast values are estimates
+        and should support, not replace, library management
+        decisions.
       operationId: forecastBookDemand
 
       parameters:
@@ -260,9 +261,9 @@ paths:
         suitable existing library categories. Suggestions
         are advisory only. The AI service must not create
         categories or modify a book's assigned category.
-        An authorized administrator must explicitly approve
-        any suggested category through the appropriate
-        book-management workflow.
+        Requires the staff role, and an authorized staff user
+        must explicitly approve any suggested category through
+        the appropriate book-management workflow.
       operationId: suggestBookCategories
 
       requestBody:

@@ -1,8 +1,10 @@
 ﻿jest.mock('../../src/config/database');
 jest.mock('../../src/repositories/reservations.repository');
+jest.mock('../../src/repositories/fines.repository');
 
 const pool = require('../../src/config/database');
 const reservations = require('../../src/repositories/reservations.repository');
+const fines = require('../../src/repositories/fines.repository');
 const repo = require('../../src/repositories/loans.repository');
 
 describe('Loans repository transactional reservation integration', () => {
@@ -127,6 +129,9 @@ describe('Loans repository transactional reservation integration', () => {
         return [[{ id: 5, book_id: 3, returned_at: null }]];
       }
       if (sql.startsWith('UPDATE loans SET returned_at')) return [{}];
+      if (sql.includes('DATEDIFF(DATE(returned_at), due_date)')) {
+        return [[{ due_date: '2026-12-20', returned_at: '2026-12-20 10:00:00', overdue_days: 0 }]];
+      }
       if (sql.includes('FROM loans l') && sql.includes('WHERE l.id = ?')) {
         return [[{ id: 5, book_id: 3, returned_at: new Date() }]];
       }
@@ -138,7 +143,68 @@ describe('Loans repository transactional reservation integration', () => {
     expect(result.id).toBe(5);
     expect(reservations.expireOverdueHoldsForBook)
       .toHaveBeenCalledWith(3, connection);
+    expect(fines.createForLoan).not.toHaveBeenCalled();
     expect(connection.commit).toHaveBeenCalled();
+  });
+
+  test.each([
+    ['early', '2026-12-19 10:00:00', 0, 0],
+    ['on time', '2026-12-20 10:00:00', 0, 0],
+    ['three days overdue', '2026-12-23 10:00:00', 3, 30],
+  ])('creates the policy fine for a return %s', async (_label, returnedAt, overdueDays, expectedAmount) => {
+    pool.query.mockResolvedValueOnce([[{ book_id: 3 }]]);
+    connection.query.mockImplementation(async (sql) => {
+      if (sql.includes('SELECT id FROM books')) return [[{ id: 3 }]];
+      if (sql.includes('SELECT id, book_id, returned_at')) {
+        return [[{ id: 5, book_id: 3, returned_at: null }]];
+      }
+      if (sql.startsWith('UPDATE loans SET returned_at')) return [{}];
+      if (sql.includes('DATEDIFF(DATE(returned_at), due_date)')) {
+        return [[{ due_date: '2026-12-20', returned_at: returnedAt, overdue_days: overdueDays }]];
+      }
+      if (sql.includes('FROM loans l') && sql.includes('WHERE l.id = ?')) {
+        return [[{ id: 5, book_id: 3, member_id: 2, returned_at: returnedAt }]];
+      }
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    });
+
+    await repo.returnLoan(5);
+
+    const dateCalculation = connection.query.mock.calls.find(([sql]) =>
+      sql.includes('DATEDIFF(DATE(returned_at), due_date)')
+    );
+    expect(dateCalculation[0]).toContain('GREATEST(DATEDIFF(DATE(returned_at), due_date), 0)');
+    if (overdueDays > 0) {
+      expect(fines.createForLoan).toHaveBeenCalledWith(connection, {
+        loan_id: 5,
+        amount: expectedAmount,
+        reason: 'overdue',
+      });
+    } else {
+      expect(fines.createForLoan).not.toHaveBeenCalled();
+    }
+    expect(connection.commit).toHaveBeenCalled();
+  });
+
+  test('rolls back the return when overdue fine creation fails', async () => {
+    pool.query.mockResolvedValueOnce([[{ book_id: 3 }]]);
+    connection.query.mockImplementation(async (sql) => {
+      if (sql.includes('SELECT id FROM books')) return [[{ id: 3 }]];
+      if (sql.includes('SELECT id, book_id, returned_at')) {
+        return [[{ id: 5, book_id: 3, returned_at: null }]];
+      }
+      if (sql.startsWith('UPDATE loans SET returned_at')) return [{}];
+      if (sql.includes('DATEDIFF(DATE(returned_at), due_date)')) {
+        return [[{ due_date: '2026-12-20', returned_at: '2026-12-23 10:00:00', overdue_days: 3 }]];
+      }
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    });
+    fines.createForLoan.mockRejectedValue(new Error('Fine insert failed'));
+
+    await expect(repo.returnLoan(5)).rejects.toThrow('Fine insert failed');
+    expect(connection.rollback).toHaveBeenCalled();
+    expect(connection.commit).not.toHaveBeenCalled();
+    expect(reservations.expireOverdueHoldsForBook).not.toHaveBeenCalled();
   });
 
   test('rolls back a return if reservation promotion fails', async () => {
@@ -150,6 +216,9 @@ describe('Loans repository transactional reservation integration', () => {
         return [[{ id: 5, book_id: 3, returned_at: null }]];
       }
       if (sql.startsWith('UPDATE loans SET returned_at')) return [{}];
+      if (sql.includes('DATEDIFF(DATE(returned_at), due_date)')) {
+        return [[{ due_date: '2026-12-20', returned_at: '2026-12-20 10:00:00', overdue_days: 0 }]];
+      }
       throw new Error(`Unexpected SQL in test: ${sql}`);
     });
 

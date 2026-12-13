@@ -13,7 +13,7 @@ const attachUserContext = (req, res, next) => {
     user.role || user.user_role || user.role_name || ''
   ).toLowerCase();
 
-  const staffRoles = ['admin', 'librarian', 'staff', 'platform_admin'];
+  const staffRoles = ['staff'];
 
   res.locals.authUser = user;
   res.locals.isStaff = staffRoles.includes(role);

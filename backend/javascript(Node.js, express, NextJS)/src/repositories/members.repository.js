@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const runTransaction = require('../utils/with-transaction');
 
 // Data access for the members module. ALL SQL for members lives in this file.
 // Tables (see database/schema.sql):
@@ -40,6 +41,14 @@ async function findById(id) {
   return toMember(rows[0]);
 }
 
+async function findByIdForUpdate(id, connection) {
+  const [rows] = await connection.query(
+    `SELECT ${MEMBER_COLUMNS} FROM members WHERE id = ? FOR UPDATE`,
+    [id],
+  );
+  return toMember(rows[0]);
+}
+
 async function findByRegNo(regNo) {
   const [rows] = await pool.query(`SELECT ${MEMBER_COLUMNS} FROM members WHERE reg_no = ?`, [regNo]);
   return toMember(rows[0]);
@@ -52,9 +61,7 @@ async function findByEmail(email) {
 
 // The member row and the login row are created together or not at all.
 async function create({ regNo, fullName, email, phone, memberType, passwordHash }) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
+  const id = await withTransaction(async (connection) => {
     const [result] = await connection.query(
       `INSERT INTO members (reg_no, full_name, email, phone, member_type, is_active)
        VALUES (?, ?, ?, ?, ?, 1)`,
@@ -66,14 +73,9 @@ async function create({ regNo, fullName, email, phone, memberType, passwordHash 
         [result.insertId, passwordHash],
       );
     }
-    await connection.commit();
-    return findById(result.insertId);
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
+    return result.insertId;
+  }, 'Member registration');
+  return findById(id);
 }
 
 async function update(id, changes) {
@@ -88,9 +90,26 @@ async function update(id, changes) {
   return findById(id);
 }
 
-async function setActive(id, isActive) {
-  await pool.query('UPDATE members SET is_active = ? WHERE id = ?', [isActive ? 1 : 0, id]);
-  return findById(id);
+async function setActive(id, isActive, connection) {
+  const executor = connection || pool;
+  await executor.query('UPDATE members SET is_active = ? WHERE id = ?', [isActive ? 1 : 0, id]);
+  if (!connection) return findById(id);
+  const [rows] = await connection.query(`SELECT ${MEMBER_COLUMNS} FROM members WHERE id = ?`, [id]);
+  return toMember(rows[0]);
 }
 
-module.exports = { findAll, findById, findByRegNo, findByEmail, create, update, setActive };
+async function withTransaction(callback, operation = 'Member transaction') {
+  return runTransaction(pool, callback, operation);
+}
+
+module.exports = {
+  findAll,
+  findById,
+  findByIdForUpdate,
+  findByRegNo,
+  findByEmail,
+  create,
+  update,
+  setActive,
+  withTransaction,
+};

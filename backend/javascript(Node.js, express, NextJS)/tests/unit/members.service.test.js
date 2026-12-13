@@ -2,14 +2,21 @@ jest.mock('bcrypt', () => ({ hash: jest.fn(async (password) => `hashed:${passwor
 jest.mock('../../src/repositories/members.repository', () => ({
   findAll: jest.fn(),
   findById: jest.fn(),
+  findByIdForUpdate: jest.fn(),
   findByRegNo: jest.fn(),
   findByEmail: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   setActive: jest.fn(),
+  withTransaction: jest.fn(),
+}));
+jest.mock('../../src/repositories/reservations.repository', () => ({
+  cancelActiveForMember: jest.fn(),
+  promoteWaitingForBook: jest.fn(),
 }));
 
 const repository = require('../../src/repositories/members.repository');
+const reservationsRepository = require('../../src/repositories/reservations.repository');
 const service = require('../../src/services/members.service');
 
 const staff = { id: 1, member_id: null, role: 'staff' };
@@ -24,6 +31,7 @@ const bcrypt = require('bcrypt');
 beforeEach(() => {
   jest.resetAllMocks();
   bcrypt.hash.mockImplementation(async (password) => `hashed:${password}`);
+  repository.withTransaction.mockImplementation((callback) => callback({ transaction: true }));
 });
 
 describe('listMembers', () => {
@@ -96,17 +104,46 @@ describe('updateMember', () => {
 });
 
 describe('deactivateMember', () => {
-  it('sets the member inactive, and is harmless when repeated', async () => {
-    repository.findById.mockResolvedValueOnce(member());
+  it('cancels active reservations and sets the member inactive atomically', async () => {
+    const connection = { transaction: true };
+    repository.withTransaction.mockImplementation((callback) => callback(connection));
+    repository.findByIdForUpdate.mockResolvedValueOnce(member());
+    reservationsRepository.cancelActiveForMember.mockResolvedValue({
+      affectedRows: 2,
+      releasedBookIds: [12],
+    });
+    reservationsRepository.promoteWaitingForBook.mockResolvedValue([]);
     repository.setActive.mockResolvedValue(member({ is_active: false }));
     await expect(service.deactivateMember(7)).resolves.toMatchObject({ is_active: false });
-    repository.findById.mockResolvedValueOnce(member({ is_active: false }));
+    expect(reservationsRepository.cancelActiveForMember).toHaveBeenCalledWith(7, connection);
+    expect(repository.setActive).toHaveBeenCalledWith(7, false, connection);
+    expect(reservationsRepository.promoteWaitingForBook).toHaveBeenCalledWith(12);
+
+    repository.findByIdForUpdate.mockResolvedValueOnce(member({ is_active: false }));
+    reservationsRepository.cancelActiveForMember.mockResolvedValue({ affectedRows: 0, releasedBookIds: [] });
     await service.deactivateMember(7);
     expect(repository.setActive).toHaveBeenCalledTimes(1);
+    expect(reservationsRepository.cancelActiveForMember).toHaveBeenCalledTimes(2);
   });
 
   it('returns 404 for an unknown member', async () => {
-    repository.findById.mockResolvedValue(null);
+    repository.findByIdForUpdate.mockResolvedValue(null);
     await expect(service.deactivateMember(99)).rejects.toMatchObject({ statusCode: 404 });
+    expect(reservationsRepository.cancelActiveForMember).not.toHaveBeenCalled();
+  });
+
+  it('returns successful deactivation when post-commit promotion fails', async () => {
+    const connection = { transaction: true };
+    repository.withTransaction.mockImplementation((callback) => callback(connection));
+    repository.findByIdForUpdate.mockResolvedValue(member());
+    reservationsRepository.cancelActiveForMember.mockResolvedValue({
+      affectedRows: 1,
+      releasedBookIds: [12],
+    });
+    repository.setActive.mockResolvedValue(member({ is_active: false }));
+    reservationsRepository.promoteWaitingForBook.mockRejectedValue(new Error('scheduler unavailable'));
+
+    await expect(service.deactivateMember(7)).resolves.toMatchObject({ is_active: false });
+    expect(repository.withTransaction).toHaveBeenCalled();
   });
 });

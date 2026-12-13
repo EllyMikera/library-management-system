@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Kisii University Library API - Reservations Module
-  description: Endpoints for creating, viewing and cancelling book reservations, and tracking reservation status and queue position.
+  description: Endpoints for creating, viewing and cancelling book reservations, tracking reservation status and queue position, and managing time-limited ready holds.
   version: 1.1.0
 servers:
   - url: http://localhost:3000/v1
@@ -18,11 +18,11 @@ paths:
         - Reservations
       operationId: listReservations
       summary: List reservations
-      description: A member sees only their own reservations. A librarian sees all reservations.
+      description: A student sees only their own reservations. Staff see all reservations.
       parameters:
         - name: status
           in: query
-          description: Show only reservations with this status
+          description: Show only reservations with this status. Use `ready` to list reservations that currently hold a copy for pickup.
           schema:
             $ref: '#/components/schemas/ReservationStatus'
         - $ref: '#/components/parameters/Page'
@@ -43,7 +43,7 @@ paths:
         - Reservations
       operationId: createReservation
       summary: Reserve a book
-      description: Reserves a book that has no copy available right now. The member is taken from the login token, so it is never sent in the request. A member_id in the body is ignored. The new reservation joins the end of the waiting queue for that book.
+      description: Reserves a book that has no copy available right now. The member is taken from the login token, so it is never sent in the request. A member_id in the body is ignored. The new reservation joins the end of the waiting queue for that book. When a copy becomes available, the reservation becomes `ready` and the member has 48 hours to borrow it before the hold expires and the copy is offered to the next person in the queue.
       requestBody:
         required: true
         content:
@@ -83,7 +83,7 @@ paths:
         - Reservations
       operationId: getReservation
       summary: Get one reservation
-      description: Shows one reservation, including its status and queue position. A member can only see their own reservation. A librarian can see any.
+      description: Shows one reservation, including its status and queue position. A student can only see their own reservation. Staff can see any.
       responses:
         '200':
           description: The reservation
@@ -104,7 +104,7 @@ paths:
         - Reservations
       operationId: cancelReservation
       summary: Cancel a reservation
-      description: Cancels a reservation that is still waiting. A member can only cancel their own reservation. A librarian can cancel any.
+      description: Cancels a reservation that is still waiting. A student can only cancel their own reservation. Staff can cancel any. A `ready` hold cannot be cancelled and expires after 48 hours if it is not used.
       responses:
         '204':
           description: Reservation cancelled
@@ -115,7 +115,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The reservation is not waiting any more (fulfilled, cancelled or expired)
+          description: The reservation is not in waiting status (for example, it is ready, fulfilled, cancelled or expired)
           content:
             application/json:
               schema:
@@ -181,8 +181,10 @@ components:
   schemas:
     ReservationStatus:
       type: string
+      description: Reservation lifecycle state. `ready` means a copy is held for the member for 48 hours.
       enum:
         - waiting
+        - ready
         - fulfilled
         - cancelled
         - expired
@@ -223,6 +225,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          description: When a `ready` hold expires (48 hours after promotion); null while waiting or once resolved.
           example: null
         queue_position:
           type: integer

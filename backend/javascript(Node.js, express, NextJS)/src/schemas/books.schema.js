@@ -36,6 +36,6 @@ const listQuery = Joi.object({
   sort: Joi.string(),
 });
 
-const bookIdParam = Joi.object({ bookId: Joi.number().integer().required() });
+const bookIdParam = Joi.object({ bookId: Joi.number().integer().positive().required() });
 
 module.exports = { bookInput, bookPatch, listQuery, bookIdParam };

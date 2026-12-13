@@ -3,14 +3,19 @@ const logger = require('../config/logger');
 const SENSITIVE_QUERY_PARAMETER_PATTERN =
   /(authorization|password|passwd|secret|token|credential|api[_-]?key|jwt)/i;
 
+// Callback tokens are carried in the URL path, so they must be redacted separately
+// from query parameters before the request URL is written to application logs.
+const SENSITIVE_PATH_SEGMENT_PATTERN = /\/callback\/[^/?#]+/gi;
+
 function getSafeRequestUrl(originalUrl) {
   const queryStart = originalUrl.indexOf('?');
+  const path = queryStart === -1 ? originalUrl : originalUrl.slice(0, queryStart);
+  const safePath = path.replace(SENSITIVE_PATH_SEGMENT_PATTERN, '/callback/[REDACTED]');
 
   if (queryStart === -1) {
-    return originalUrl;
+    return safePath;
   }
 
-  const path = originalUrl.slice(0, queryStart);
   const query = new URLSearchParams(originalUrl.slice(queryStart + 1));
 
   query.forEach((_value, key) => {
@@ -19,7 +24,7 @@ function getSafeRequestUrl(originalUrl) {
     }
   });
 
-  return `${path}?${query.toString()}`;
+  return `${safePath}?${query.toString()}`;
 }
 
 function logRequest(request, response) {

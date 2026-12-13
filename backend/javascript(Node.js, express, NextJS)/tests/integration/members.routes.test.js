@@ -6,11 +6,16 @@ jest.mock('bcrypt', () => ({ hash: jest.fn(async (password) => `hashed:${passwor
 jest.mock('../../src/repositories/members.repository', () => ({
   findAll: jest.fn(),
   findById: jest.fn(),
+  findByIdForUpdate: jest.fn(),
   findByRegNo: jest.fn(),
   findByEmail: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   setActive: jest.fn(),
+  withTransaction: jest.fn(),
+}));
+jest.mock('../../src/repositories/reservations.repository', () => ({
+  cancelActiveForMember: jest.fn(),
 }));
 jest.mock('../../src/middlewares/auth.middleware', () => {
   const ApiError = require('../../src/utils/ApiError');
@@ -34,6 +39,7 @@ jest.mock('../../src/middlewares/role.middleware', () => {
 const express = require('express');
 const request = require('supertest');
 const repository = require('../../src/repositories/members.repository');
+const reservationsRepository = require('../../src/repositories/reservations.repository');
 const errorMiddleware = require('../../src/middlewares/error.middleware');
 const membersRoutes = require('../../src/routes/members.routes');
 
@@ -56,6 +62,7 @@ const bcrypt = require('bcrypt');
 beforeEach(() => {
   jest.resetAllMocks();
   bcrypt.hash.mockImplementation(async (password) => `hashed:${password}`);
+  repository.withTransaction.mockImplementation((callback) => callback({ transaction: true }));
 });
 
 describe('POST /v1/members', () => {
@@ -176,12 +183,15 @@ describe('POST /v1/members/:member_id/deactivate', () => {
   });
 
   it('deactivates for staff and 404s for an unknown member', async () => {
-    repository.findById.mockResolvedValueOnce(member());
+    repository.findByIdForUpdate.mockResolvedValueOnce(member());
+    reservationsRepository.cancelActiveForMember.mockResolvedValue(2);
     repository.setActive.mockResolvedValue(member({ is_active: false }));
     const res = await request(app).post('/v1/members/7/deactivate').set('x-test-user', staff);
     expect(res.status).toBe(200);
     expect(res.body.data.is_active).toBe(false);
-    repository.findById.mockResolvedValue(null);
+    expect(reservationsRepository.cancelActiveForMember).toHaveBeenCalledWith(7, { transaction: true });
+    expect(repository.setActive).toHaveBeenCalledWith(7, false, { transaction: true });
+    repository.findByIdForUpdate.mockResolvedValue(null);
     expect((await request(app).post('/v1/members/99/deactivate').set('x-test-user', staff)).status).toBe(404);
   });
 });

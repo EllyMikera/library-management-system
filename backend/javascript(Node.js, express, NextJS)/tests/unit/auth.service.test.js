@@ -41,7 +41,9 @@ describe('auth service login', () => {
     repository.findCredentialsByEmail.mockResolvedValue(null);
     await expect(service.login({ email: 'unknown@example.com', password: 'secret' }))
       .rejects.toMatchObject({ statusCode: 401, message: 'Invalid email or password' });
-    expect(bcrypt.compare).not.toHaveBeenCalled();
+    // An unknown account still performs a bcrypt comparison so login timing
+    // does not reveal whether the email exists.
+    expect(bcrypt.compare).toHaveBeenCalledWith('secret', expect.any(String));
 
     repository.findCredentialsByEmail.mockResolvedValue(account);
     bcrypt.compare.mockResolvedValue(false);
@@ -60,6 +62,7 @@ describe('auth service login', () => {
   });
 
   it('refuses to issue a token for an unsupported database role', async () => {
+    // Deliberately use a retired role to verify rejection of invalid DB state.
     repository.findCredentialsByEmail.mockResolvedValue({ ...account, account_role: 'admin' });
     bcrypt.compare.mockResolvedValue(true);
 

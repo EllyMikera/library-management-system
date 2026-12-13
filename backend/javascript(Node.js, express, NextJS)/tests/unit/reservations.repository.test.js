@@ -3,7 +3,7 @@
 const pool = require('../../src/config/database');
 const repo = require('../../src/repositories/reservations.repository');
 
-function makeConnection({ copies = 1, waiting = [], active = 0, held = 0 } = {}) {
+function makeConnection({ copies = 1, waiting = [], active = 0, held = 0, unpaidMembers = [], inactiveMembers = [] } = {}) {
   const queue = [...waiting];
   let currentHeld = held;
 
@@ -12,7 +12,7 @@ function makeConnection({ copies = 1, waiting = [], active = 0, held = 0 } = {})
     commit: jest.fn().mockResolvedValue(),
     rollback: jest.fn().mockResolvedValue(),
     release: jest.fn(),
-    query: jest.fn(async (sql) => {
+    query: jest.fn(async (sql, values = []) => {
       if (sql.includes("SET status = 'expired'")) {
         return [{ affectedRows: 0 }];
       }
@@ -21,21 +21,30 @@ function makeConnection({ copies = 1, waiting = [], active = 0, held = 0 } = {})
         return [[{ total_copies: copies }]];
       }
 
-      if (sql.includes('COUNT(*) AS active')) {
-        return [[{ active }]];
+      if (sql.includes('SELECT id FROM loans') && sql.includes('returned_at IS NULL')) {
+        return [Array.from({ length: active }, (_, index) => ({ id: index + 1 }))];
       }
 
-      if (sql.includes('COUNT(*) AS held')) {
-        return [[{ held: currentHeld }]];
+      if (sql.includes('SELECT id FROM reservations') && sql.includes("status = 'ready'")) {
+        return [Array.from({ length: currentHeld }, (_, index) => ({ id: index + 1 }))];
       }
 
       if (sql.includes('SELECT id, member_id FROM reservations')) {
-        const next = queue.shift();
-        return [next ? [next] : []];
+        return [[...queue]];
+      }
+
+      if (sql.includes('SELECT is_active FROM members')) {
+        return [inactiveMembers.includes(values[0]) ? [{ is_active: 0 }] : [{ is_active: 1 }]];
+      }
+
+      if (sql.includes('FROM fines f')) {
+        return [unpaidMembers.includes(values[0]) ? [{ id: 900 }] : []];
       }
 
       if (sql.includes("SET status = 'ready'")) {
         currentHeld += 1;
+        const index = queue.findIndex((item) => item.id === values[0]);
+        if (index >= 0) queue.splice(index, 1);
         return [{ affectedRows: 1 }];
       }
 
@@ -49,6 +58,7 @@ function makeConnection({ copies = 1, waiting = [], active = 0, held = 0 } = {})
 describe('reservations.repository ready holds', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    pool.query.mockResolvedValue([[{ is_active: 1 }]]);
   });
 
   test('promotes waiting members with a 48-hour ready hold', async () => {
@@ -105,18 +115,47 @@ describe('reservations.repository ready holds', () => {
     expect(result.map((item) => item.id)).toEqual([21, 22, 23]);
   });
 
-  test('does not promote another member when a live ready hold already exists', async () => {
-    const connection = {
-      query: jest.fn()
-        .mockResolvedValueOnce([{ affectedRows: 0 }])
-        .mockResolvedValueOnce([[{ id: 30 }]]),
-    };
+  test('skips inactive and fined members while preserving FIFO among eligible waiters', async () => {
+    const connection = makeConnection({
+      copies: 1,
+      waiting: [
+        { id: 25, member_id: 5 },
+        { id: 26, member_id: 6 },
+        { id: 27, member_id: 7 },
+      ],
+      unpaidMembers: [6],
+      inactiveMembers: [5],
+    });
 
-    const result = await repo.promoteNextForBook(4, connection);
+    const result = await repo.expireOverdueHoldsForBook(4, connection);
 
-    expect(result).toBeNull();
-    expect(connection.query).toHaveBeenCalledTimes(2);
-    expect(connection.query.mock.calls[1][0]).toContain("status = 'ready'");
+    expect(result).toEqual([{ id: 27, member_id: 7, status: 'ready' }]);
+    expect(connection.query.mock.calls.some(([sql, values]) =>
+      sql.includes("SET status = 'ready'") && values[0] === 25
+    )).toBe(false);
+    expect(connection.query.mock.calls.some(([sql, values]) =>
+      sql.includes("SET status = 'ready'") && values[0] === 26
+    )).toBe(false);
+    expect(connection.query.mock.calls.find(([sql]) => sql.includes("SET status = 'ready'"))[1]).toEqual([27]);
+  });
+
+  test('uses current locking reads for capacity counts under REPEATABLE-READ', async () => {
+    const connection = makeConnection({
+      copies: 2,
+      waiting: [{ id: 31, member_id: 3 }],
+      active: 1,
+      held: 1,
+    });
+
+    const result = await repo.expireOverdueHoldsForBook(4, connection);
+
+    expect(result).toEqual([]);
+    const capacityReads = connection.query.mock.calls
+      .filter(([sql]) => sql.includes('SELECT id FROM loans') ||
+        (sql.includes('SELECT id FROM reservations') && sql.includes("status = 'ready'")));
+    expect(capacityReads).toHaveLength(2);
+    capacityReads.forEach(([sql]) => expect(sql).toContain('FOR UPDATE'));
+    expect(connection.query.mock.calls.some(([sql]) => sql.includes("SET status = 'ready'"))).toBe(false);
   });
 
   test('fulfils only the rightful member ready hold', async () => {
@@ -157,15 +196,16 @@ describe('reservations.repository ready holds', () => {
       if (sql.includes('SELECT total_copies FROM books')) {
         return [[{ total_copies: 1 }]];
       }
-      if (sql.includes('COUNT(*) AS active')) {
-        return [[{ active: 1 }]];
+      if (sql.includes('SELECT id FROM loans') && sql.includes('returned_at IS NULL')) {
+        return [[{ id: 1 }]];
       }
-      if (sql.includes('COUNT(*) AS held')) {
-        return [[{ held: 0 }]];
+      if (sql.includes('SELECT id FROM reservations') && sql.includes("status = 'ready'")) {
+        return [[]];
       }
       throw new Error(`Unexpected SQL in expiry sweep test: ${sql}`);
     });
 
+    pool.query.mockResolvedValue([[{ book_id: 4 }]]);
     pool.getConnection.mockResolvedValue(connection);
 
     await expect(repo.expireOverdueHolds()).resolves.toBe(1);
@@ -185,7 +225,9 @@ describe('reservations.repository ready holds', () => {
       query: jest.fn().mockRejectedValue(new Error('Database unavailable')),
     };
 
+    pool.query.mockResolvedValue([[{ book_id: 4 }]]);
     pool.getConnection.mockResolvedValue(connection);
+    connection.query.mockRejectedValue(new Error('Database unavailable'));
 
     await expect(repo.expireOverdueHolds()).rejects.toThrow('Database unavailable');
 

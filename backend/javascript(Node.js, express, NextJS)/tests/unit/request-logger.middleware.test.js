@@ -57,6 +57,22 @@ describe('requestLoggerMiddleware', () => {
     expect(logger.warn.mock.calls[0][0]).not.toContain('Bearer');
   });
 
+  it('redacts the M-Pesa callback token carried in the request path', () => {
+    const request = {
+      method: 'POST',
+      originalUrl:
+        '/v1/integrations/payments/mpesa/callback/super-secret-token?refresh=true',
+    };
+    const response = createResponse(200);
+
+    requestLoggerMiddleware(request, response, jest.fn());
+    response.emit('finish');
+
+    const logged = logger.info.mock.calls[0][0];
+    expect(logged).toContain('/callback/[REDACTED]');
+    expect(logged).not.toContain('super-secret-token');
+  });
+
   it('logs server errors without adding error details', () => {
     const request = {
       method: 'GET',

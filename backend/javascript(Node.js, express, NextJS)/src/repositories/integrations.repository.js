@@ -2,24 +2,14 @@
 // Source: src/config/database.js. Task: shared infrastructure (group leader).
 // ASSUMPTION: the file does `module.exports = pool` and the pool is mysql2/promise. If it exports { pool }, change this line only.
 const pool = require('../config/database');
+const runTransaction = require('../utils/with-transaction');
 
 function executorFor(connection) {
   return connection || pool;
 }
 
-async function withTransaction(work) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-    const result = await work(connection);
-    await connection.commit();
-    return result;
-  } catch (err) {
-    await connection.rollback();
-    throw err;
-  } finally {
-    connection.release();
-  }
+async function withTransaction(work, operation = 'Integration transaction') {
+  return runTransaction(pool, work, operation);
 }
 
 function mapPayment(row) {
@@ -104,7 +94,7 @@ async function findAuthorsByNames(names) {
   return rows.map((row) => ({ id: row.id, name: row.name }));
 }
 
-/* ---------- Fines (B5 owns this table; see notes on markFinePaid) ---------- */
+/* ---------- Fines (read-only; writes go through the Fines repository) ---------- */
 
 async function findFineById(fineId, connection, lock = false) {
   const sql =
@@ -120,15 +110,6 @@ async function findFineById(fineId, connection, lock = false) {
     amount: Number(rows[0].amount),
     status: rows[0].status
   };
-}
-
-// B5 DEPENDENCY: when Brian's fines.repository exposes a "mark fine paid" function,
-// replace markFinePaid and the fines UPDATE in setPaymentReceipt with a call to it inside the same transaction.
-async function markFinePaid(fineId, receipt, connection) {
-  await executorFor(connection).query(
-    "UPDATE fines SET status = 'paid', paid_at = UTC_TIMESTAMP(3), mpesa_receipt = ? WHERE id = ? AND status = 'unpaid'",
-    [receipt || null, fineId]
-  );
 }
 
 /* ---------- M-Pesa payments (table owned by B8) ---------- */
@@ -201,12 +182,10 @@ async function savePendingReceipt(checkoutRequestId, receipt) {
   );
 }
 
-async function setPaymentReceipt(paymentId, fineId, receipt, connection) {
-  const executor = executorFor(connection);
-  await executor.query('UPDATE mpesa_payments SET mpesa_receipt = ? WHERE id = ?', [receipt, paymentId]);
-  await executor.query(
-    "UPDATE fines SET mpesa_receipt = ? WHERE id = ? AND status = 'paid' AND mpesa_receipt IS NULL",
-    [receipt, fineId]
+async function setPaymentReceipt(paymentId, receipt, connection) {
+  await executorFor(connection).query(
+    'UPDATE mpesa_payments SET mpesa_receipt = ? WHERE id = ?',
+    [receipt, paymentId]
   );
 }
 
@@ -219,7 +198,6 @@ module.exports = {
   findAuthorsByBookId,
   findAuthorsByNames,
   findFineById,
-  markFinePaid,
   expireStalePendingPayments,
   findPendingPaymentForFine,
   findPaymentByIdempotencyKey,

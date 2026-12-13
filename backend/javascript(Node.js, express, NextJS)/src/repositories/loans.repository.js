@@ -1,6 +1,8 @@
 ﻿const pool = require('../config/database');
 const ApiError = require('../utils/ApiError');
 const reservations = require('./reservations.repository');
+const fines = require('./fines.repository');
+const withTransaction = require('../utils/with-transaction');
 
 const loanSelect = `
   SELECT
@@ -18,21 +20,6 @@ const loanSelect = `
   JOIN books b ON b.id = l.book_id
   JOIN members m ON m.id = l.member_id
 `;
-
-async function withTransaction(callback) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-    const result = await callback(connection);
-    await connection.commit();
-    return result;
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
-}
 
 module.exports = {
   async list({ member_id, status, limit, offset }) {
@@ -78,7 +65,7 @@ module.exports = {
   },
 
   async create({ bookId, memberId, dueDate }) {
-    return withTransaction(async (connection) => {
+    return withTransaction(pool, async (connection) => {
       // The book row is the allocation mutex. All borrowing, returns and
       // hold promotion for this book serialize on this row.
       const [books] = await connection.query(
@@ -181,7 +168,7 @@ module.exports = {
       );
 
       return created[0];
-    });
+    }, 'Loan creation');
   },
 
   async returnLoan(id) {
@@ -196,7 +183,7 @@ module.exports = {
 
     const bookId = initialRows[0].book_id;
 
-    return withTransaction(async (connection) => {
+    return withTransaction(pool, async (connection) => {
       const [books] = await connection.query(
         'SELECT id FROM books WHERE id = ? FOR UPDATE',
         [bookId]
@@ -225,6 +212,21 @@ module.exports = {
         [id]
       );
 
+      const [[returnDetails]] = await connection.query(
+        `SELECT due_date, returned_at,
+                GREATEST(DATEDIFF(DATE(returned_at), due_date), 0) AS overdue_days
+         FROM loans WHERE id = ?`,
+        [id]
+      );
+
+      if (Number(returnDetails.overdue_days) > 0) {
+        await fines.createForLoan(connection, {
+          loan_id: id,
+          amount: Number(returnDetails.overdue_days) * 10,
+          reason: 'overdue',
+        });
+      }
+
       // Expiry and promotion occur before commit, atomically with the return.
       await reservations.expireOverdueHoldsForBook(bookId, connection);
 
@@ -234,7 +236,7 @@ module.exports = {
       );
 
       return updated[0];
-    });
+    }, 'Loan return');
   },
 
   async renew({ loanId, maxRenewals, loanPeriodDays }) {
@@ -247,7 +249,7 @@ module.exports = {
 
     const bookId = initialRows[0].book_id;
 
-    return withTransaction(async (connection) => {
+    return withTransaction(pool, async (connection) => {
       await connection.query(
         'SELECT id FROM books WHERE id = ? FOR UPDATE',
         [bookId]
@@ -317,6 +319,6 @@ module.exports = {
       );
 
       return updated[0];
-    });
+    }, 'Loan renewal');
   },
 };

@@ -6,6 +6,7 @@ const aiSchema = require('../schemas/ai.schema');
 const validate = require('../middlewares/validate.middleware');
 const ApiError = require('../utils/ApiError');
 const { authenticate } = require('../middlewares/auth.middleware');
+const { authorize } = require('../middlewares/role.middleware');
 
 const router = express.Router();
 router.use(authenticate);
@@ -13,7 +14,7 @@ router.use(authenticate);
 // Validates query parameters and route parameters.
 // The shared validation middleware currently handles request bodies only.
 function validateRequest(schema, property) {
-  return (request, _response, next) => {
+  return (request, response, next) => {
     const { error, value } = schema.validate(request[property], {
       abortEarly: false,
       stripUnknown: true,
@@ -28,7 +29,13 @@ function validateRequest(schema, property) {
       return next(new ApiError(422, 'Validation failed', errors));
     }
 
-    request[property] = value;
+    // Express 5 exposes request.query as a getter, so validated query and
+    // params values are kept on res.locals instead of being assigned back.
+    if (property === 'query') {
+      response.locals.query = value;
+    } else {
+      response.locals.params = value;
+    }
     return next();
   };
 }
@@ -51,6 +58,7 @@ router.get(
 // 3. GET /ai/forecast/demand
 router.get(
   '/forecast/demand',
+  authorize('staff'),
   validateRequest(aiSchema.forecastQuery, 'query'),
   aiController.forecastDemand
 );
@@ -58,6 +66,7 @@ router.get(
 // 4. POST /ai/categorize
 router.post(
   '/categorize',
+  authorize('staff'),
   validate(aiSchema.categorizeRequest),
   aiController.categorizeBook
 );

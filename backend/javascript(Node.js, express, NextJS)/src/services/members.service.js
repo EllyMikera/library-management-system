@@ -1,6 +1,8 @@
 const bcrypt = require('bcrypt');
 const ApiError = require('../utils/ApiError');
 const membersRepository = require('../repositories/members.repository');
+const reservationsRepository = require('../repositories/reservations.repository');
+const logger = require('../config/logger');
 
 // Business rules for the members module.
 // `actor` is the verified token holder: { id, member_id, role } or undefined for an anonymous caller.
@@ -90,9 +92,35 @@ async function updateMember(actor, memberId, body) {
 
 // Deactivating twice is harmless, so it returns the member unchanged.
 async function deactivateMember(memberId) {
-  const member = await loadMember(memberId);
-  if (!member.is_active) return member;
-  return membersRepository.setActive(memberId, false);
+  const deactivation = await membersRepository.withTransaction(async (connection) => {
+    const member = await membersRepository.findByIdForUpdate(memberId, connection);
+    if (!member) throw new ApiError(404, `Member ${memberId} was not found`);
+
+    const cancellation = await reservationsRepository.cancelActiveForMember(memberId, connection);
+    const updatedMember = member.is_active
+      ? await membersRepository.setActive(memberId, false, connection)
+      : member;
+    return { member: updatedMember, releasedBookIds: cancellation.releasedBookIds || [] };
+  }, 'Member deactivation');
+
+  // Deactivation and cancellation are already committed. Promotion uses fresh
+  // per-book transactions; a failure must not report the deactivation as rolled back.
+  for (const bookId of deactivation.releasedBookIds) {
+    try {
+      await reservationsRepository.promoteWaitingForBook(bookId);
+    } catch (_error) {
+      logger.warn('Member deactivation committed; reservation promotion will be retried by the scheduler');
+    }
+  }
+
+  return deactivation.member;
 }
 
-module.exports = { listMembers, getMember, registerMember, updateMember, deactivateMember };
+module.exports = {
+  listMembers,
+  getMember,
+  registerMember,
+  updateMember,
+  deactivateMember,
+  PASSWORD_SALT_ROUNDS,
+};

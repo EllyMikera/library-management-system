@@ -39,10 +39,22 @@ async function assertTotalFitsLoans(id, newTotal) {
   }
 }
 
+function translateDuplicateIsbn(error) {
+  const message = `${error?.message || ''} ${error?.sqlMessage || ''}`;
+  if (error?.code === 'ER_DUP_ENTRY' && message.includes('uq_books_isbn')) {
+    return new ApiError(409, 'A book with this ISBN already exists');
+  }
+  return error;
+}
+
 async function create(input) {
   await assertIsbnFree(input.isbn);
   await assertReferences(input);
-  return repo.create({ ...input, total_copies: input.total_copies ?? 1 });
+  try {
+    return await repo.create({ ...input, total_copies: input.total_copies ?? 1 });
+  } catch (error) {
+    throw translateDuplicateIsbn(error);
+  }
 }
 
 async function replace(id, input) {
@@ -51,7 +63,11 @@ async function replace(id, input) {
   await assertReferences(input);
   const total = input.total_copies ?? 1;
   await assertTotalFitsLoans(id, total);
-  return repo.replace(id, { ...input, total_copies: total });
+  try {
+    return await repo.replace(id, { ...input, total_copies: total });
+  } catch (error) {
+    throw translateDuplicateIsbn(error);
+  }
 }
 
 async function update(id, patch) {
@@ -59,13 +75,20 @@ async function update(id, patch) {
   if (patch.isbn) await assertIsbnFree(patch.isbn, id);
   await assertReferences(patch);
   if (patch.total_copies !== undefined) await assertTotalFitsLoans(id, patch.total_copies);
-  return repo.update(id, patch);
+  try {
+    return await repo.update(id, patch);
+  } catch (error) {
+    throw translateDuplicateIsbn(error);
+  }
 }
 
 async function remove(id) {
   await get(id);
   if ((await repo.countAllLoans(id)) > 0) {
     throw new ApiError(409, 'Book has loan records and cannot be removed');
+  }
+  if ((await repo.countReservations(id)) > 0) {
+    throw new ApiError(409, 'Book has reservation records and cannot be removed');
   }
   await repo.remove(id);
 }

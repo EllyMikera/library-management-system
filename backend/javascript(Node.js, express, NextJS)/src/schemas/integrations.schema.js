@@ -3,7 +3,7 @@
 const Joi = require('joi');
 
 const verifyStudentQuery = Joi.object({
-  regNo: Joi.string().trim().pattern(/^[A-Za-z0-9/-]{3,30}$/).required()
+  reg_no: Joi.string().trim().pattern(/^[A-Za-z0-9/-]{3,30}$/).required()
 });
 
 const isbnParams = Joi.object({
@@ -18,7 +18,7 @@ const initiateHeaders = Joi.object({
 }).unknown(true);
 
 const initiatePaymentBody = Joi.object({
-  fineId: Joi.number().integer().min(1).required(),
+  fine_id: Joi.number().integer().min(1).required(),
   phone: Joi.string().pattern(/^(\+?254|0)?[71]\d{8}$/)
 });
 
@@ -48,7 +48,7 @@ const callbackBody = Joi.object({
 }).unknown(true);
 
 const statusParams = Joi.object({
-  checkoutRequestId: Joi.string().max(64).required()
+  checkout_request_id: Joi.string().max(64).required()
 });
 
 const statusQuery = Joi.object({
