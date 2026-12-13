@@ -1,0 +1,278 @@
+openapi: 3.0.3
+
+info:
+  title: Kisii University Library Fines API
+  version: 1.0.0
+  description: |
+    API for retrieving library fines, viewing individual fine records,
+    and checking outstanding fine balances.
+
+    This specification is provisional and subject to team approval.
+    M-Pesa payment initiation, callbacks, and payment verification
+    are handled by the Integrations API.
+
+servers:
+  - url: /v1
+    description: Library API
+
+tags:
+  - name: Fines
+    description: Library fine records and outstanding balances
+
+security:
+  - bearerAuth: []
+
+paths:
+  /fines:
+    get:
+      tags:
+        - Fines
+      summary: List fines
+      operationId: listFines
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [unpaid, paid]
+        - name: reason
+          in: query
+          schema:
+            type: string
+            enum: [overdue, damage]
+        - name: member_id
+          in: query
+          description: Staff-only member filter. Members must use their authenticated identity.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Fines retrieved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FineListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /fines/balance:
+    get:
+      tags:
+        - Fines
+      summary: Get outstanding fine balance
+      operationId: getFineBalance
+      responses:
+        '200':
+          description: Outstanding balance retrieved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FineBalanceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /fines/{fineId}:
+    get:
+      tags:
+        - Fines
+      summary: Get a fine by ID
+      operationId: getFineById
+      parameters:
+        - name: fineId
+          in: path
+          required: true
+          description: Fine database ID.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Fine retrieved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FineResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Fine not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Fine:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 15
+        loan_id:
+          type: integer
+          example: 42
+        amount:
+          type: number
+          format: double
+          minimum: 0
+          example: 250.00
+        reason:
+          type: string
+          enum: [overdue, damage]
+          example: overdue
+        status:
+          type: string
+          enum: [unpaid, paid]
+          example: unpaid
+        issued_at:
+          type: string
+          format: date-time
+          example: '2026-12-10T09:30:00.000Z'
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+      required:
+        - id
+        - loan_id
+        - amount
+        - reason
+        - status
+        - issued_at
+
+    FineListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Fines retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Fine'
+        meta:
+          $ref: '#/components/schemas/Pagination'
+      required: [success, data, meta]
+    FineResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Fine retrieved successfully
+        data:
+          $ref: '#/components/schemas/Fine'
+      required: [success, message, data]
+
+    FineBalanceResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Outstanding fine balance retrieved successfully
+        data:
+          type: object
+          properties:
+            outstanding_balance:
+              type: number
+              format: double
+              minimum: 0
+              example: 500.00
+            unpaid_fines_count:
+              type: integer
+              minimum: 0
+              example: 2
+          required:
+            - outstanding_balance
+            - unpaid_fines_count
+      required: [success, message, data]
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 45
+        total_pages:
+          type: integer
+          example: 3
+      required: [page, limit, total, total_pages]
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Fine not found
+      required: [success, message]
+
+  responses:
+    Unauthorized:
+      description: Authentication is required.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    Forbidden:
+      description: Access to this resource is not allowed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    InternalServerError:
+      description: An unexpected server error occurred.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
