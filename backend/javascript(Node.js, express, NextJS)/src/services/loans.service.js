@@ -1,4 +1,4 @@
-﻿const ApiError = require('../utils/ApiError');
+const ApiError = require('../utils/ApiError');
 const repo = require('../repositories/loans.repository');
 
 const LOAN_PERIOD_DAYS = Math.max(
@@ -13,7 +13,7 @@ const MAX_LOAN_RENEWALS = Math.max(
 
 const makeDueDate = (days) => {
   const date = new Date();
-  date.setDate(date.getDate() + days);
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
 
