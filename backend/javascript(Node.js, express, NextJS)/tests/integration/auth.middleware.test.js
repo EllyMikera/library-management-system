@@ -31,7 +31,10 @@ describe('authenticate middleware', () => {
   it('rejects requests without a bearer token', async () => {
     const response = await request(app).get('/private');
     expect(response.status).toBe(401);
-    expect(response.body.message).toBe('Authentication required');
+    expect(response.body).toMatchObject({
+      code: 'UNAUTHORIZED',
+      message: 'Authentication required',
+    });
   });
 
   it('rejects malformed, expired, and non-HS256 tokens', async () => {

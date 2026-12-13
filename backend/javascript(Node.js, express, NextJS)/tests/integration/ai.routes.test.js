@@ -71,6 +71,7 @@ describe('AI routes', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Member not found',
+      code: 'NOT_FOUND',
     });
   });
 
@@ -154,6 +155,7 @@ describe('AI routes', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Validation failed',
+      code: 'VALIDATION_FAILED',
       errors: [{ field: 'query', message: 'is required' }],
     });
   });

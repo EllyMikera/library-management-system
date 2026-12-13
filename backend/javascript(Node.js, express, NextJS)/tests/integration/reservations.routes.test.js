@@ -78,6 +78,7 @@ describe('reservations routes', () => {
       expect(response.body).toMatchObject({
         success: false,
         message: 'Validation failed',
+        code: 'VALIDATION_FAILED',
         errors: [{ field: 'status' }],
       });
       expect(reservationsService.listReservations).not.toHaveBeenCalled();
@@ -87,7 +88,11 @@ describe('reservations routes', () => {
       const response = await request(buildApp()).get('/v1/reservations');
 
       expect(response.status).toBe(401);
-      expect(response.body).toEqual({ success: false, message: 'Authentication required' });
+      expect(response.body).toEqual({
+        success: false,
+        message: 'Authentication required',
+        code: 'UNAUTHORIZED',
+      });
     });
   });
 
@@ -121,7 +126,11 @@ describe('reservations routes', () => {
       const response = await request(buildApp(member)).get('/v1/reservations/99');
 
       expect(response.status).toBe(404);
-      expect(response.body).toEqual({ success: false, message: 'Reservation not found' });
+      expect(response.body).toEqual({
+        success: false,
+        message: 'Reservation not found',
+        code: 'NOT_FOUND',
+      });
     });
   });
 
@@ -149,6 +158,7 @@ describe('reservations routes', () => {
       expect(response.body).toEqual({
         success: false,
         message: 'Validation failed',
+        code: 'VALIDATION_FAILED',
         errors: [{ field: 'book_id', message: 'book_id is required' }],
       });
       expect(reservationsService.createReservation).not.toHaveBeenCalled();

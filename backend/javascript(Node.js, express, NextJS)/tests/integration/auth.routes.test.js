@@ -1,5 +1,6 @@
 const express = require('express');
 const request = require('supertest');
+const ApiError = require('../../src/utils/ApiError');
 const authService = require('../../src/services/auth.service');
 const authRoutes = require('../../src/routes/auth.routes');
 const errorMiddleware = require('../../src/middlewares/error.middleware');
@@ -43,7 +44,26 @@ describe('POST /v1/auth/login', () => {
       .send({ email: 'not-an-email' });
 
     expect(response.status).toBe(400);
-    expect(response.body).toMatchObject({ success: false, message: 'Validation failed' });
+    expect(response.body).toMatchObject({
+      success: false,
+      code: 'BAD_REQUEST',
+      message: 'Validation failed',
+    });
     expect(authService.login).not.toHaveBeenCalled();
+  });
+
+  it('returns a spec-shaped unauthorized error for invalid credentials', async () => {
+    authService.login.mockRejectedValue(new ApiError(401, 'Invalid email or password'));
+
+    const response = await request(app)
+      .post('/v1/auth/login')
+      .send({ email: 'student@example.com', password: 'wrong-password' });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({
+      success: false,
+      code: 'UNAUTHORIZED',
+      message: 'Invalid email or password',
+    });
   });
 });
