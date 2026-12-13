@@ -302,7 +302,7 @@ async function initiateMpesaPayment({ fineId, phone }, user, idempotencyKey) {
   const { paymentId, fine, payerPhone } = await repository.withTransaction(async (connection) => {
     const found = await repository.findFineById(fineId, connection, true);
     if (!found) throw new AppError(404, 'NOT_FOUND', `Fine ${fineId} was not found`);
-    if (user && user.role === 'member' && found.memberId !== user.memberId) {
+    if (user && user.role === 'student' && found.memberId !== user.memberId) {
       throw new AppError(403, 'FORBIDDEN', 'You can only pay your own fines');
     }
     if (found.status === 'paid') {
@@ -380,7 +380,7 @@ async function getMpesaPaymentStatus(checkoutRequestId, refresh, user) {
   let payment = await repository.findPaymentByCheckoutRequestId(checkoutRequestId);
   if (!payment) throw new AppError(404, 'NOT_FOUND', `Payment ${checkoutRequestId} was not found`);
 
-  if (user && user.role === 'member' && payment.memberId !== user.memberId) {
+  if (user && user.role === 'student' && payment.memberId !== user.memberId) {
     throw new AppError(403, 'FORBIDDEN', 'You can only view your own payments');
   }
 

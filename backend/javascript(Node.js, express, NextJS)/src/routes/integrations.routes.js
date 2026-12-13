@@ -52,7 +52,7 @@ router.get(
 router.get(
   '/external/isbn/:isbn',
   authenticate,
-  authorize('librarian'),
+  authorize('staff'),
   validate({ params: schema.isbnParams }),
   controller.lookupBookByIsbn
 );

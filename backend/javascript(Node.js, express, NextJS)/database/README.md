@@ -153,6 +153,8 @@ JWT_SECRET=replace_with_a_long_random_secret
 JWT_EXPIRES_IN=1h
 ```
 
+Replace the JWT placeholder with at least 32 cryptographically random bytes. The API rejects missing, short, whitespace-padded, and example-placeholder secrets.
+
 Each developer must configure their own local credentials.
 
 Never commit `.env` to GitHub. The committed `.env.example` should contain placeholders only.
@@ -198,6 +200,8 @@ database/
 ├── migrations/
 │   └── 20261213_reservations_lifecycle.sql
 ├── schema.sql
+├── migrations/
+│   └── 2026-12-13-standardize-account-roles.sql
 └── seed.sql
 ```
 

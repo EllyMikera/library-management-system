@@ -5,15 +5,13 @@ const reservationsRepository = require('../repositories/reservations.repository'
 // Every function receives currentUser ({ id, role }), which the controller takes from the
 // verified JWT. Identity is never read from the request body.
 //
-// ASSUMPTION: role is 'member' or 'librarian' (as in the OpenAPI spec). Confirm with the auth team.
-
-function isLibrarian(currentUser) {
-  return currentUser.role === 'librarian';
+function isStaff(currentUser) {
+  return currentUser.role === 'staff';
 }
 
-// A member may only touch their own reservations. A librarian may touch any.
+// A student may only touch their own reservations. Staff may touch any.
 function assertCanAccess(reservation, currentUser) {
-  if (!isLibrarian(currentUser) && reservation.member_id !== currentUser.id) {
+  if (!isStaff(currentUser) && reservation.member_id !== currentUser.id) {
     throw new ApiError(403, 'You are not allowed to access this reservation');
   }
 }
@@ -23,7 +21,7 @@ async function listReservations(currentUser, { status, page, limit }) {
   const offset = (page - 1) * limit;
 
   const { rows, total } = await reservationsRepository.findAll({
-    memberId: isLibrarian(currentUser) ? null : currentUser.id,
+    memberId: isStaff(currentUser) ? null : currentUser.id,
     status,
     limit,
     offset,

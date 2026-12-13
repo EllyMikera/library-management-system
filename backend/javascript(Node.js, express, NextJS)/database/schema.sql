@@ -127,7 +127,7 @@ CREATE TABLE members (
 CREATE TABLE member_credentials (
     member_id INT UNSIGNED PRIMARY KEY,
     password_hash VARCHAR(255) NOT NULL,
-    account_role ENUM('member', 'librarian') NOT NULL DEFAULT 'member',
+    account_role ENUM('student', 'staff') NOT NULL DEFAULT 'student',
 
     CONSTRAINT fk_member_credentials_member
         FOREIGN KEY (member_id)

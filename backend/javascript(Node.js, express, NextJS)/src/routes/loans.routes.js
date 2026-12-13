@@ -1,47 +1,10 @@
 ﻿const express = require('express');
-const jwt = require('jsonwebtoken');
 const controller = require('../controllers/loans.controller');
 const schemas = require('../schemas/loans.schema');
 const ApiError = require('../utils/ApiError');
+const { authenticate } = require('../middlewares/auth.middleware');
 
 const router = express.Router();
-
-const authenticateLoanUser = (req, res, next) => {
-  try {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-
-    if (!token) throw new ApiError(401, 'Authentication token is required');
-
-    const secret =
-      process.env.JWT_SECRET ||
-      process.env.ACCESS_TOKEN_SECRET ||
-      process.env.JWT_ACCESS_SECRET;
-
-    if (!secret) throw new ApiError(500, 'JWT secret is not configured');
-
-    const decoded = jwt.verify(token, secret);
-    req.user = decoded.user || decoded;
-
-    const role = String(
-      req.user.role || req.user.user_role || req.user.role_name || ''
-    ).toLowerCase();
-
-    const staffRoles = ['admin', 'librarian', 'staff', 'platform_admin'];
-
-    res.locals.authUser = req.user;
-    res.locals.isStaff = staffRoles.includes(role);
-
-    const memberId = req.user.member_id || req.user.memberId;
-    res.locals.memberId = memberId ? Number(memberId) : null;
-
-    next();
-  } catch (error) {
-    next(error instanceof ApiError
-      ? error
-      : new ApiError(401, 'Invalid or expired authentication token'));
-  }
-};
 
 const validate = (schema, source) => (req, res, next) => {
   const result = schema.validate(req[source], {
@@ -75,7 +38,7 @@ const requireMemberOrStaff = (req, res, next) => {
   next();
 };
 
-router.use(authenticateLoanUser);
+router.use(authenticate);
 
 router.get(
   '/',

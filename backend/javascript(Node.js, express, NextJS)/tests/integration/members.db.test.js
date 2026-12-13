@@ -35,7 +35,7 @@
     expect(member).toMatchObject({ reg_no: `TEST/${unique}/a`, member_type: 'student', is_active: true });
     expect(JSON.stringify(member)).not.toMatch(/password|hash/);
     const [[credentials]] = await pool.query('SELECT * FROM member_credentials WHERE member_id = ?', [member.id]);
-    expect(credentials.account_role).toBe('member');
+    expect(credentials.account_role).toBe('student');
   });
 
   it('creates a member without a login row when no password is given', async () => {

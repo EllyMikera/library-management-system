@@ -18,6 +18,10 @@ jest.mock('../../src/services/ai.service', () => ({
   chatWithLibrary: jest.fn(),
 }));
 
+jest.mock('../../src/middlewares/auth.middleware', () => ({
+  authenticate: (_request, _response, next) => next(),
+}));
+
 const aiRoutes = require('../../src/routes/ai.routes');
 
 function createApp() {
@@ -67,6 +71,7 @@ describe('AI routes', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Member not found',
+      code: 'NOT_FOUND',
     });
   });
 
@@ -150,6 +155,7 @@ describe('AI routes', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Validation failed',
+      code: 'VALIDATION_FAILED',
       errors: [{ field: 'query', message: 'is required' }],
     });
   });

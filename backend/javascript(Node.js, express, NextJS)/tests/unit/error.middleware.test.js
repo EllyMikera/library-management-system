@@ -46,6 +46,7 @@ describe('errorMiddleware', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Book not found',
+      code: 'NOT_FOUND',
     });
   });
 
@@ -56,6 +57,7 @@ describe('errorMiddleware', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Authentication required',
+      code: 'UNAUTHORIZED',
     });
   });
 
@@ -66,6 +68,7 @@ describe('errorMiddleware', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Validation failed',
+      code: 'VALIDATION_FAILED',
       errors: [{ field: 'isbn', message: 'ISBN is required' }],
     });
   });
@@ -77,6 +80,7 @@ describe('errorMiddleware', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Internal server error',
+      code: 'INTERNAL_SERVER_ERROR',
     });
     expect(JSON.stringify(response.body)).not.toMatch(/SELECT|password|super-secret|stack/);
   });
@@ -88,6 +92,7 @@ describe('errorMiddleware', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Internal server error',
+      code: 'INTERNAL_SERVER_ERROR',
     });
   });
 
@@ -102,6 +107,7 @@ describe('errorMiddleware', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Route not found: GET /missing',
+      code: 'NOT_FOUND',
     });
   });
 
@@ -138,6 +144,7 @@ describe('errorMiddleware', () => {
     expect(response.body).toEqual({
       success: false,
       message: 'Validation failed',
+      code: 'VALIDATION_FAILED',
       errors: [{ field: 'isbn', message: 'is required' }],
     });
   });
