@@ -12,6 +12,13 @@ jest.mock('../../src/services/reservations.service', () => ({
   createReservation: jest.fn(),
   cancelReservation: jest.fn(),
 }));
+jest.mock('../../src/middlewares/auth.middleware', () => {
+  const ApiError = require('../../src/utils/ApiError');
+  return {
+    authenticate: (request, _response, next) =>
+      request.user ? next() : next(new ApiError(401, 'Authentication required')),
+  };
+});
 
 const member = { id: 7, role: 'member' };
 
