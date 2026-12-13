@@ -122,6 +122,10 @@ Each developer must configure their own local credentials.
 
 Never commit `.env` to GitHub. The committed `.env.example` should contain placeholders only.
 
+### Stateless logout
+
+Authentication uses bearer JWTs without server-side sessions or a token blacklist. There is no logout endpoint; clients log out by deleting their stored token. A token remains usable until `JWT_EXPIRES_IN` unless its account is deactivated or its database role changes, which the API checks on protected requests.
+
 ## 8. Backend Integration Conventions
 
 - Database table and column names use `snake_case`.
