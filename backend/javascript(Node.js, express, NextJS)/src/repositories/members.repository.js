@@ -4,7 +4,7 @@ const pool = require('../config/database');
 // Tables (see database/schema.sql):
 //   members(id, reg_no, full_name, email, phone, member_type, is_active)
 //   member_credentials(member_id, password_hash, account_role)   <- written only when a password is given
-// New logins always get the schema default account_role ('member'); a role is never taken from a request.
+// New logins get the schema default account_role ('student'); a role is never taken from a request.
 
 const MEMBER_COLUMNS = 'id, reg_no, full_name, email, phone, member_type, is_active';
 

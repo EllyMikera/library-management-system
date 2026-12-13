@@ -1,7 +1,7 @@
 // Integration tests: real routes, controller, service, Joi schemas and shared error middleware.
-// Only the database repository and the (not yet written) auth/role middlewares are replaced.
+// The database repository and auth/role middlewares are replaced with focused test doubles.
 // The shared validate, error and ApiResponse code is the real thing.
-// The user is simulated with an "x-test-user" header holding JSON like {"role":"librarian"}.
+// The user is simulated with an "x-test-user" header holding a verified role.
 jest.mock('bcrypt', () => ({ hash: jest.fn(async (password) => `hashed:${password}`) }));
 jest.mock('../../src/repositories/members.repository', () => ({
   findAll: jest.fn(),
@@ -43,8 +43,8 @@ app.use('/v1/members', membersRoutes);
 app.use(errorMiddleware);
 
 const as = (user) => JSON.stringify(user);
-const librarian = as({ id: 1, role: 'librarian' });
-const student7 = as({ id: 2, member_id: 7, role: 'member' });
+const staff = as({ id: 1, role: 'staff' });
+const student7 = as({ id: 7, member_id: 7, role: 'student' });
 const member = (overrides = {}) => ({
   id: 7, reg_no: 'CS/0001/2022', full_name: 'Test Student', email: 'student@example.com',
   phone: '0700000000', member_type: 'student', is_active: true, ...overrides,
@@ -85,7 +85,7 @@ describe('POST /v1/members', () => {
 
   it('ignores fields a caller must never set (is_active, role, id)', async () => {
     repository.create.mockResolvedValue(member());
-    const res = await request(app).post('/v1/members').send({ ...newStudent, is_active: false, role: 'librarian', id: 99 });
+    const res = await request(app).post('/v1/members').send({ ...newStudent, is_active: false, role: 'staff', id: 99 });
     expect(res.status).toBe(201);
     expect(Object.keys(repository.create.mock.calls[0][0]).sort())
       .toEqual(['email', 'fullName', 'memberType', 'passwordHash', 'phone', 'regNo']);
@@ -101,14 +101,14 @@ describe('POST /v1/members', () => {
 });
 
 describe('GET /v1/members', () => {
-  it('is for librarians only', async () => {
+  it('is for staff only', async () => {
     expect((await request(app).get('/v1/members')).status).toBe(401);
     expect((await request(app).get('/v1/members').set('x-test-user', student7)).status).toBe(403);
   });
 
-  it('returns a page with meta for a librarian', async () => {
+  it('returns a page with meta for staff', async () => {
     repository.findAll.mockResolvedValue({ rows: [member()], total: 1 });
-    const res = await request(app).get('/v1/members?page=1&limit=20').set('x-test-user', librarian);
+    const res = await request(app).get('/v1/members?page=1&limit=20').set('x-test-user', staff);
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(1);
     expect(res.body.meta).toEqual({ page: 1, limit: 20, total: 1, total_pages: 1 });
@@ -116,14 +116,14 @@ describe('GET /v1/members', () => {
   });
 
   it('422 for a bad query', async () => {
-    const res = await request(app).get('/v1/members?limit=500').set('x-test-user', librarian);
+    const res = await request(app).get('/v1/members?limit=500').set('x-test-user', staff);
     expect(res.status).toBe(422);
     expect(res.body.errors[0].field).toBe('limit');
   });
 
   it('uses page 1 and limit 10 by default', async () => {
     repository.findAll.mockResolvedValue({ rows: [], total: 0 });
-    const res = await request(app).get('/v1/members').set('x-test-user', librarian);
+    const res = await request(app).get('/v1/members').set('x-test-user', staff);
     expect(res.body.meta).toEqual({ page: 1, limit: 10, total: 0, total_pages: 0 });
   });
 });
@@ -135,10 +135,10 @@ describe('GET /v1/members/:member_id', () => {
     expect((await request(app).get('/v1/members/8').set('x-test-user', student7)).status).toBe(403);
   });
 
-  it('a librarian can read anyone; unknown id is 404; non-numeric id is 400', async () => {
+  it('staff can read anyone; unknown id is 404; non-numeric id is 400', async () => {
     repository.findById.mockResolvedValue(null);
-    expect((await request(app).get('/v1/members/99').set('x-test-user', librarian)).status).toBe(404);
-    expect((await request(app).get('/v1/members/abc').set('x-test-user', librarian)).status).toBe(422);
+    expect((await request(app).get('/v1/members/99').set('x-test-user', staff)).status).toBe(404);
+    expect((await request(app).get('/v1/members/abc').set('x-test-user', staff)).status).toBe(422);
   });
 });
 
@@ -171,17 +171,17 @@ describe('PATCH /v1/members/:member_id', () => {
 });
 
 describe('POST /v1/members/:member_id/deactivate', () => {
-  it('is for librarians only', async () => {
+  it('is for staff only', async () => {
     expect((await request(app).post('/v1/members/7/deactivate').set('x-test-user', student7)).status).toBe(403);
   });
 
-  it('deactivates for a librarian and 404s for an unknown member', async () => {
+  it('deactivates for staff and 404s for an unknown member', async () => {
     repository.findById.mockResolvedValueOnce(member());
     repository.setActive.mockResolvedValue(member({ is_active: false }));
-    const res = await request(app).post('/v1/members/7/deactivate').set('x-test-user', librarian);
+    const res = await request(app).post('/v1/members/7/deactivate').set('x-test-user', staff);
     expect(res.status).toBe(200);
     expect(res.body.data.is_active).toBe(false);
     repository.findById.mockResolvedValue(null);
-    expect((await request(app).post('/v1/members/99/deactivate').set('x-test-user', librarian)).status).toBe(404);
+    expect((await request(app).post('/v1/members/99/deactivate').set('x-test-user', staff)).status).toBe(404);
   });
 });

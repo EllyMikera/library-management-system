@@ -23,7 +23,7 @@ describe('POST /v1/auth/login', () => {
     authService.login.mockResolvedValue({
       token: 'access-token',
       memberId: 7,
-      role: 'member',
+      role: 'student',
     });
 
     const response = await request(app)
@@ -34,7 +34,7 @@ describe('POST /v1/auth/login', () => {
     expect(response.body).toEqual({
       token: 'access-token',
       memberId: 7,
-      role: 'member',
+      role: 'student',
     });
   });
 

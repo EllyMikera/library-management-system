@@ -20,7 +20,7 @@ jest.mock('../../src/middlewares/auth.middleware', () => {
   };
 });
 
-const member = { id: 7, role: 'member' };
+const member = { id: 7, role: 'student' };
 
 const reservation = {
   id: 42,

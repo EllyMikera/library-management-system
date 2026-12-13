@@ -7,13 +7,13 @@ const membersRepository = require('../repositories/members.repository');
 // Identity always comes from the token, never from the request body.
 
 const PASSWORD_SALT_ROUNDS = 10;
-const isLibrarian = (actor) => actor?.role === 'librarian';
+const isStaff = (actor) => actor?.role === 'staff';
 
-// A member may only touch their own record; a librarian may touch any record.
+// A student may only touch their own record; staff may touch any record.
 // Checked before the database lookup so a member cannot probe which ids exist.
 function assertCanAccess(actor, memberId) {
   if (!actor) throw new ApiError(401, 'Authentication required');
-  if (isLibrarian(actor)) return;
+  if (isStaff(actor)) return;
   if (Number(actor.member_id) !== memberId) {
     throw new ApiError(403, 'You can only access your own member record');
   }

@@ -1,7 +1,7 @@
 const bcrypt = require('bcrypt');
 const ApiError = require('../utils/ApiError');
 const authRepository = require('../repositories/auth.repository');
-const { createAuthToken } = require('../utils/token.utils');
+const { ACCOUNT_ROLES, createAuthToken } = require('../utils/token.utils');
 
 // Contains authentication business rules and coordinates repositories and utilities.
 async function login({ email, password }) {
@@ -15,13 +15,12 @@ async function login({ email, password }) {
   }
 
   const role = account.account_role;
+  if (!ACCOUNT_ROLES.includes(role)) {
+    throw new ApiError(500, 'The account has an invalid role');
+  }
+
   const memberId = Number(account.member_id);
-  const token = createAuthToken({
-    id: memberId,
-    member_id: memberId,
-    memberId,
-    role,
-  });
+  const token = createAuthToken(memberId, role);
 
   return { token, memberId, role };
 }

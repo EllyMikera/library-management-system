@@ -14,4 +14,17 @@ async function findCredentialsByEmail(email) {
   return rows[0] || null;
 }
 
-module.exports = { findCredentialsByEmail };
+async function findPrincipalById(memberId) {
+  const [rows] = await pool.query(
+    `SELECT m.id AS member_id, m.is_active, c.account_role
+     FROM members m
+     INNER JOIN member_credentials c ON c.member_id = m.id
+     WHERE m.id = ?
+     LIMIT 1`,
+    [memberId],
+  );
+
+  return rows[0] || null;
+}
+
+module.exports = { findCredentialsByEmail, findPrincipalById };

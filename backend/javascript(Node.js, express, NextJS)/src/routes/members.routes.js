@@ -8,17 +8,17 @@ const { registerMemberBody, updateMemberBody } = require('../schemas/members.sch
 // Defines members API routes and connects them to controllers. Mounted by app.js at /v1/members.
 const router = express.Router();
 
-// Librarians only.
-router.get('/', authenticate, authorize('librarian'), membersController.list);
+// Staff only.
+router.get('/', authenticate, authorize('staff'), membersController.list);
 
 // Public registration, as in the main spec.
 router.post('/', validate(registerMemberBody), membersController.register);
 
-// The member themselves or a librarian (checked in the service).
+// The student themselves or staff (checked in the service).
 router.get('/:member_id', authenticate, membersController.getOne);
 router.patch('/:member_id', authenticate, validate(updateMemberBody), membersController.update);
 
-// Librarians only.
-router.post('/:member_id/deactivate', authenticate, authorize('librarian'), membersController.deactivate);
+// Staff only.
+router.post('/:member_id/deactivate', authenticate, authorize('staff'), membersController.deactivate);
 
 module.exports = router;

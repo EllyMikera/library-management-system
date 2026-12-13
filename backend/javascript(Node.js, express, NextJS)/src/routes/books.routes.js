@@ -23,8 +23,8 @@ const validateParts = (schema, source) => (req, res, next) => {
   return next();
 };
 
-// ASSUMED access rules: signed-in users read, admin/librarian write.
-const staff = [authenticate, authorize('admin', 'librarian')];
+// Signed-in users can read; staff can create, update, and remove books.
+const staff = [authenticate, authorize('staff')];
 const idParam = validateParts(schemas.bookIdParam, 'params');
 
 router.get('/', authenticate, validateParts(schemas.listQuery, 'query'), controller.listBooks);

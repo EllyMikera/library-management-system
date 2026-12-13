@@ -12,8 +12,8 @@ jest.mock('../../src/repositories/members.repository', () => ({
 const repository = require('../../src/repositories/members.repository');
 const service = require('../../src/services/members.service');
 
-const librarian = { id: 1, member_id: null, role: 'librarian' };
-const student = { id: 2, member_id: 7, role: 'member' };
+const staff = { id: 1, member_id: null, role: 'staff' };
+const student = { id: 7, member_id: 7, role: 'student' };
 const member = (overrides = {}) => ({
   id: 7, reg_no: 'CS/0001/2022', full_name: 'Test Student', email: 'student@example.com',
   phone: '0700000000', member_type: 'student', is_active: true, ...overrides,
@@ -73,9 +73,9 @@ describe('access to a single member', () => {
     expect(repository.findById).toHaveBeenCalledTimes(1);
   });
 
-  it('lets a librarian read anyone and returns 404 for an unknown id', async () => {
+  it('lets staff read anyone and returns 404 for an unknown id', async () => {
     repository.findById.mockResolvedValue(null);
-    await expect(service.getMember(librarian, 99)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.getMember(staff, 99)).rejects.toMatchObject({ statusCode: 404 });
   });
 });
 

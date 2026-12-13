@@ -116,6 +116,8 @@ JWT_SECRET=replace_with_a_long_random_secret
 JWT_EXPIRES_IN=1h
 ```
 
+Replace the JWT placeholder with at least 32 cryptographically random bytes. The API rejects missing, short, whitespace-padded, and example-placeholder secrets.
+
 Each developer must configure their own local credentials.
 
 Never commit `.env` to GitHub. The committed `.env.example` should contain placeholders only.
@@ -140,7 +142,8 @@ Never commit `.env` to GitHub. The committed `.env.example` should contain place
 - Do not independently create alternative versions of existing tables.
 - Any proposed schema changes must be communicated and agreed upon before implementation.
 - Do not store credentials or secrets in source-controlled files.
-- Database migrations and seed data are not currently included.
+- Before deploying this role change to an existing database, run `database/migrations/2026-12-13-standardize-account-roles.sql` to map `member` to `student` and `librarian` to `staff`.
+- New credentials default to `student`; `staff` must be granted by a trusted administrator and must never be accepted from public registration input.
 
 ## 10. Add Sample Data
 
@@ -159,10 +162,14 @@ safe to run repeatedly because existing records are updated rather than duplicat
 database/
 ├── README.md
 ├── schema.sql
+├── migrations/
+│   └── 2026-12-13-standardize-account-roles.sql
 └── seed.sql
 ```
 
 `schema.sql` contains the database structure.
+
+`migrations/` contains the account-role migration for existing installations.
 
 `seed.sql` contains sample catalogue data.
 
