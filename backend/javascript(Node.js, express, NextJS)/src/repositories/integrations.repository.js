@@ -1,5 +1,7 @@
-// Persists and retrieves integration data through the shared database pool.
-const pool = require('../../config/db');
+// Shared MySQL connection pool.
+// Source: src/config/database.js. Task: shared infrastructure (group leader).
+// ASSUMPTION: the file does `module.exports = pool` and the pool is mysql2/promise. If it exports { pool }, change this line only.
+const pool = require('../config/database');
 
 function executorFor(connection) {
   return connection || pool;
@@ -39,7 +41,7 @@ function mapPayment(row) {
   };
 }
 
-/* ---------- Members and books (registry and catalogue lookups) ---------- */
+/* ---------- Members, books and authors (read-only) ---------- */
 
 async function findMemberByRegNo(regNo) {
   const [rows] = await pool.query(
@@ -57,12 +59,9 @@ async function findMemberByRegNo(regNo) {
 }
 
 async function findMemberById(memberId) {
-  const [rows] = await pool.query(
-    'SELECT id, phone, is_active FROM members WHERE id = ? LIMIT 1',
-    [memberId]
-  );
+  const [rows] = await pool.query('SELECT id, phone FROM members WHERE id = ? LIMIT 1', [memberId]);
   if (!rows[0]) return null;
-  return { id: rows[0].id, phone: rows[0].phone, isActive: Boolean(rows[0].is_active) };
+  return { id: rows[0].id, phone: rows[0].phone };
 }
 
 async function countUnpaidFinesForMember(memberId) {
@@ -75,7 +74,7 @@ async function countUnpaidFinesForMember(memberId) {
 
 async function findBookByIsbn(isbn) {
   const [rows] = await pool.query(
-    'SELECT id, isbn, title, description, publisher, published_year FROM books WHERE isbn = ? LIMIT 1',
+    'SELECT id, isbn, title, description, publisher, published_year, category_id, total_copies FROM books WHERE isbn = ? LIMIT 1',
     [isbn]
   );
   if (!rows[0]) return null;
@@ -85,19 +84,27 @@ async function findBookByIsbn(isbn) {
     title: rows[0].title,
     description: rows[0].description,
     publisher: rows[0].publisher,
-    publishedYear: rows[0].published_year
+    publishedYear: rows[0].published_year,
+    categoryId: rows[0].category_id,
+    totalCopies: rows[0].total_copies
   };
 }
 
-async function findAuthorNamesByBookId(bookId) {
+async function findAuthorsByBookId(bookId) {
   const [rows] = await pool.query(
-    'SELECT authors.name FROM book_authors INNER JOIN authors ON authors.id = book_authors.author_id WHERE book_authors.book_id = ? ORDER BY authors.name',
+    'SELECT authors.id, authors.name FROM book_authors INNER JOIN authors ON authors.id = book_authors.author_id WHERE book_authors.book_id = ? ORDER BY authors.name',
     [bookId]
   );
-  return rows.map((row) => row.name);
+  return rows.map((row) => ({ id: row.id, name: row.name }));
 }
 
-/* ---------- Fines and payments ---------- */
+async function findAuthorsByNames(names) {
+  if (!names || names.length === 0) return [];
+  const [rows] = await pool.query('SELECT id, name FROM authors WHERE name IN (?)', [names]);
+  return rows.map((row) => ({ id: row.id, name: row.name }));
+}
+
+/* ---------- Fines (B5 owns this table; see notes on markFinePaid) ---------- */
 
 async function findFineById(fineId, connection, lock = false) {
   const sql =
@@ -115,6 +122,24 @@ async function findFineById(fineId, connection, lock = false) {
   };
 }
 
+// B5 DEPENDENCY: when Brian's fines.repository exposes a "mark fine paid" function,
+// replace markFinePaid and the fines UPDATE in setPaymentReceipt with a call to it inside the same transaction.
+async function markFinePaid(fineId, receipt, connection) {
+  await executorFor(connection).query(
+    "UPDATE fines SET status = 'paid', paid_at = UTC_TIMESTAMP(3), mpesa_receipt = ? WHERE id = ? AND status = 'unpaid'",
+    [receipt || null, fineId]
+  );
+}
+
+/* ---------- M-Pesa payments (table owned by B8) ---------- */
+
+async function expireStalePendingPayments(fineId, minutes, connection) {
+  await executorFor(connection).query(
+    "UPDATE mpesa_payments SET status = 'timeout', result_desc = 'Payment request expired before Daraja confirmed it', completed_at = UTC_TIMESTAMP(3) WHERE fine_id = ? AND status = 'pending' AND checkout_request_id IS NULL AND initiated_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE)",
+    [fineId, minutes]
+  );
+}
+
 async function findPendingPaymentForFine(fineId, connection) {
   const [rows] = await executorFor(connection).query(
     "SELECT * FROM mpesa_payments WHERE fine_id = ? AND status = 'pending' LIMIT 1",
@@ -123,10 +148,10 @@ async function findPendingPaymentForFine(fineId, connection) {
   return mapPayment(rows[0]);
 }
 
-async function findPaymentByIdempotencyKey(idempotencyKey, connection) {
+async function findPaymentByIdempotencyKey(storedKey, connection) {
   const [rows] = await executorFor(connection).query(
     'SELECT * FROM mpesa_payments WHERE idempotency_key = ?',
-    [idempotencyKey]
+    [storedKey]
   );
   return mapPayment(rows[0]);
 }
@@ -139,10 +164,10 @@ async function findPaymentByCheckoutRequestId(checkoutRequestId, connection, loc
   return mapPayment(rows[0]);
 }
 
-async function createPayment({ fineId, memberId, phone, amount, idempotencyKey }, connection) {
+async function createPayment({ fineId, memberId, phone, amount, storedKey }, connection) {
   const [result] = await executorFor(connection).query(
     "INSERT INTO mpesa_payments (fine_id, member_id, phone, amount, status, idempotency_key, initiated_at) VALUES (?, ?, ?, ?, 'pending', ?, UTC_TIMESTAMP(3))",
-    [fineId, memberId, phone, amount, idempotencyKey || null]
+    [fineId, memberId, phone, amount, storedKey || null]
   );
   return result.insertId;
 }
@@ -168,6 +193,14 @@ async function updatePaymentResult(paymentId, { status, resultCode, resultDesc, 
   );
 }
 
+// Keeps the receipt from a callback that Daraja has not yet confirmed, so a later status refresh can settle with it.
+async function savePendingReceipt(checkoutRequestId, receipt) {
+  await pool.query(
+    "UPDATE mpesa_payments SET mpesa_receipt = ? WHERE checkout_request_id = ? AND status = 'pending'",
+    [receipt, checkoutRequestId]
+  );
+}
+
 async function setPaymentReceipt(paymentId, fineId, receipt, connection) {
   const executor = executorFor(connection);
   await executor.query('UPDATE mpesa_payments SET mpesa_receipt = ? WHERE id = ?', [receipt, paymentId]);
@@ -177,21 +210,17 @@ async function setPaymentReceipt(paymentId, fineId, receipt, connection) {
   );
 }
 
-async function markFinePaid(fineId, receipt, connection) {
-  await executorFor(connection).query(
-    "UPDATE fines SET status = 'paid', paid_at = UTC_TIMESTAMP(3), mpesa_receipt = ? WHERE id = ? AND status = 'unpaid'",
-    [receipt || null, fineId]
-  );
-}
-
 module.exports = {
   withTransaction,
   findMemberByRegNo,
   findMemberById,
   countUnpaidFinesForMember,
   findBookByIsbn,
-  findAuthorNamesByBookId,
+  findAuthorsByBookId,
+  findAuthorsByNames,
   findFineById,
+  markFinePaid,
+  expireStalePendingPayments,
   findPendingPaymentForFine,
   findPaymentByIdempotencyKey,
   findPaymentByCheckoutRequestId,
@@ -199,6 +228,6 @@ module.exports = {
   attachCheckoutIds,
   markPaymentFailed,
   updatePaymentResult,
-  setPaymentReceipt,
-  markFinePaid
+  savePendingReceipt,
+  setPaymentReceipt
 };
