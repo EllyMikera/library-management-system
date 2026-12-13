@@ -20,10 +20,11 @@ class ApiResponse {
     return response;
   }
 
-  static error(message = 'Error', errors) {
+  static error(message = 'Error', errors, code) {
     const response = {
       success: false,
       message,
+      ...(code && { code }),
     };
 
     if (Array.isArray(errors) && errors.length > 0) {

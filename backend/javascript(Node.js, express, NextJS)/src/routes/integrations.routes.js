@@ -73,8 +73,8 @@ router.get(
 router.get(
   '/external/isbn/:isbn',
   authenticate,
-  authorize('admin', 'librarian'),
-  validateParts({ params: schema.isbnParams }),
+  authorize('staff'),
+  validate({ params: schema.isbnParams }),
   controller.lookupBookByIsbn
 );
 

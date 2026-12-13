@@ -5,7 +5,7 @@ jest.mock('../../src/repositories/books.repository', () => ({
 }));
 // auth and role middlewares are still empty stubs, so use test doubles.
 jest.mock('../../src/middlewares/auth.middleware', () => ({
-  authenticate: (req, res, next) => { req.user = { role: 'librarian' }; next(); },
+  authenticate: (req, res, next) => { req.user = { role: 'staff' }; next(); },
 }));
 jest.mock('../../src/middlewares/role.middleware', () => ({
   authorize: () => (req, res, next) => next(),

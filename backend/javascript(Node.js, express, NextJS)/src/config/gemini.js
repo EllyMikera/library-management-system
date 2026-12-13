@@ -1,13 +1,16 @@
-
-const { GoogleGenAI } = require('@google/genai');
+﻿const { GoogleGenAI } = require('@google/genai');
 const environment = require('./environment');
 
 if (!environment.gemini.apiKey) {
-  throw new Error('GEMINI_API_KEY is missing from environment variables');
+  module.exports = {
+    models: {
+      generateContent: async () => {
+        throw new Error('Gemini API key is not configured');
+      },
+    },
+  };
+} else {
+  module.exports = new GoogleGenAI({
+    apiKey: environment.gemini.apiKey,
+  });
 }
-
-const gemini = new GoogleGenAI({
-  apiKey: environment.gemini.apiKey,
-});
-
-module.exports = gemini;

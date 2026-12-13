@@ -127,7 +127,7 @@ CREATE TABLE members (
 CREATE TABLE member_credentials (
     member_id INT UNSIGNED PRIMARY KEY,
     password_hash VARCHAR(255) NOT NULL,
-    account_role ENUM('member', 'librarian') NOT NULL DEFAULT 'member',
+    account_role ENUM('student', 'staff') NOT NULL DEFAULT 'student',
 
     CONSTRAINT fk_member_credentials_member
         FOREIGN KEY (member_id)
@@ -180,7 +180,7 @@ CREATE TABLE reservations (
     member_id INT UNSIGNED NOT NULL,
     reserved_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     expires_at DATETIME(3),
-    status ENUM('waiting', 'fulfilled', 'cancelled', 'expired')
+    status ENUM('waiting', 'fulfilled', 'cancelled', 'expired', 'ready')
         NOT NULL DEFAULT 'waiting',
 
     CONSTRAINT fk_reservations_book
@@ -194,6 +194,7 @@ CREATE TABLE reservations (
         ON DELETE RESTRICT,
 
     KEY idx_reservations_book_queue (book_id, status, reserved_at),
+    KEY idx_reservations_status_expiry (status, expires_at),
     KEY idx_reservations_member_history (member_id, reserved_at)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4

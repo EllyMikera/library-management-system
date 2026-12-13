@@ -1,7 +1,7 @@
 const ApiError = require('../utils/ApiError');
 
 // Validates request input against a Joi schema before controllers execute.
-module.exports = (schema) => (request, _response, next) => {
+module.exports = (schema, statusCode = 422) => (request, _response, next) => {
   const { error, value } = schema.validate(request.body, {
     abortEarly: false,
     stripUnknown: true,
@@ -13,7 +13,7 @@ module.exports = (schema) => (request, _response, next) => {
       message: detail.message.replace(/^"[^"]+" /, ''),
     }));
 
-    return next(new ApiError(422, 'Validation failed', errors));
+    return next(new ApiError(statusCode, 'Validation failed', errors));
   }
 
   request.body = value;

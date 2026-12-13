@@ -5,8 +5,10 @@ const aiController = require('../controllers/ai.controller');
 const aiSchema = require('../schemas/ai.schema');
 const validate = require('../middlewares/validate.middleware');
 const ApiError = require('../utils/ApiError');
+const { authenticate } = require('../middlewares/auth.middleware');
 
 const router = express.Router();
+router.use(authenticate);
 
 // Validates query parameters and route parameters.
 // The shared validation middleware currently handles request bodies only.

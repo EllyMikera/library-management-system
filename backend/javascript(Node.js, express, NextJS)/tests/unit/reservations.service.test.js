@@ -12,9 +12,9 @@ jest.mock('../../src/repositories/reservations.repository', () => ({
   markCancelled: jest.fn(),
 }));
 
-const member = { id: 7, role: 'member' };
-const otherMember = { id: 8, role: 'member' };
-const librarian = { id: 1, role: 'librarian' };
+const member = { id: 7, role: 'student' };
+const otherMember = { id: 8, role: 'student' };
+const staff = { id: 1, role: 'staff' };
 
 const waitingReservation = {
   id: 42,
@@ -56,10 +56,10 @@ describe('reservations.service', () => {
       });
     });
 
-    it('lets a librarian see everyone\'s reservations', async () => {
+    it('lets staff see everyone\'s reservations', async () => {
       reservationsRepository.findAll.mockResolvedValue({ rows: [], total: 0 });
 
-      await reservationsService.listReservations(librarian, { page: 1, limit: 10 });
+      await reservationsService.listReservations(staff, { page: 1, limit: 10 });
 
       expect(reservationsRepository.findAll).toHaveBeenCalledWith(
         expect.objectContaining({ memberId: null })
@@ -76,10 +76,10 @@ describe('reservations.service', () => {
       );
     });
 
-    it('lets a librarian see any reservation', async () => {
+    it('lets staff see any reservation', async () => {
       reservationsRepository.findById.mockResolvedValue(waitingReservation);
 
-      await expect(reservationsService.getReservation(librarian, 42)).resolves.toEqual(
+      await expect(reservationsService.getReservation(staff, 42)).resolves.toEqual(
         waitingReservation
       );
     });

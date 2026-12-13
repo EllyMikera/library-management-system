@@ -371,17 +371,19 @@ async function initiateMpesaPayment({ fineId, phone }, user, idempotencyKey) {
     if (replay) return replay;
   }
 
-  let created;
-  try {
-    created = await repository.withTransaction(async (connection) => {
-      const found = await repository.findFineById(fineId, connection, true);
-      if (!found) throw new ApiError(404, `Fine ${fineId} was not found`);
-      if (!isStaff(user) && found.memberId !== userIdOf(user)) {
-        throw new ApiError(403, 'You can only pay your own fines');
-      }
-      if (found.status === 'paid') {
-        throw new ApiError(409, 'This fine has already been paid');
-      }
+  const { paymentId, fine, payerPhone } = await repository.withTransaction(async (connection) => {
+    const found = await repository.findFineById(fineId, connection, true);
+    if (!found) throw new AppError(404, 'NOT_FOUND', `Fine ${fineId} was not found`);
+    if (user && user.role === 'student' && found.memberId !== user.memberId) {
+      throw new AppError(403, 'FORBIDDEN', 'You can only pay your own fines');
+    }
+    if (found.status === 'paid') {
+      throw new AppError(409, 'FINE_ALREADY_PAID', 'This fine has already been paid');
+    }
+    const pending = await repository.findPendingPaymentForFine(fineId, connection);
+    if (pending) {
+      throw new AppError(409, 'PAYMENT_PENDING', 'A payment for this fine is already pending');
+    }
 
       await repository.expireStalePendingPayments(fineId, STALE_PENDING_MINUTES, connection);
       const pending = await repository.findPendingPaymentForFine(fineId, connection);
@@ -522,8 +524,8 @@ async function getMpesaPaymentStatus(checkoutRequestId, refresh, user) {
   let payment = await repository.findPaymentByCheckoutRequestId(checkoutRequestId);
   if (!payment) throw new ApiError(404, `Payment ${checkoutRequestId} was not found`);
 
-  if (!isStaff(user) && payment.memberId !== userIdOf(user)) {
-    throw new ApiError(403, 'You can only view your own payments');
+  if (user && user.role === 'student' && payment.memberId !== user.memberId) {
+    throw new AppError(403, 'FORBIDDEN', 'You can only view your own payments');
   }
 
   if (refresh && payment.status === 'pending') {

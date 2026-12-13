@@ -30,11 +30,12 @@ describe('ApiResponse', () => {
 
   it('creates an error response with validation errors', () => {
     const errors = [{ field: 'isbn', message: 'ISBN is required' }];
-    const response = ApiResponse.error('Validation failed', errors);
+    const response = ApiResponse.error('Validation failed', errors, 'VALIDATION_FAILED');
 
     expect(response).toEqual({
       success: false,
       message: 'Validation failed',
+      code: 'VALIDATION_FAILED',
       errors,
     });
   });
